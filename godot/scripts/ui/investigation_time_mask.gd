@@ -7,10 +7,11 @@ var held := -1
 var hold_clock := 0.0
 var moved := false
 var start := Vector2.ZERO
+var readonly := false
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	gui_input.connect(_cover_input)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if readonly else Control.MOUSE_FILTER_STOP
+	if not readonly: gui_input.connect(_cover_input)
 
 func _process(delta: float) -> void:
 	if held < 0 or moved: return
@@ -70,9 +71,20 @@ func _draw() -> void:
 		draw_style_box(Art.paper(),paper)
 		draw_rect(paper,Art.KRAFT,false,1)
 		draw_string(font,Vector2(paper.position.x,26),["甲 車店收據","乙 交接摘要","丙 輪值資料"][i],HORIZONTAL_ALIGNMENT_CENTER,paper.size.x,13,Art.CHARCOAL)
-		var time_box := Rect2(paper.position+Vector2(6,36),Vector2(paper.size.x-12,size.y-70))
+		var time_box := Rect2(paper.position+Vector2(6,29),Vector2(paper.size.x-12,maxf(46,size.y-51)))
 		draw_rect(time_box.grow(-1),Art.RED,false,2)
-		draw_string(font,Vector2(time_box.position.x,time_box.position.y+time_box.size.y*.65),["17：42","17：55","18：00"][i],HORIZONTAL_ALIGNMENT_CENTER,time_box.size.x,20 if size.x>330 else 16,Art.CHARCOAL)
+		draw_string(font,Vector2(time_box.position.x,time_box.position.y+21),["17：42","17：55","18：00"][i],HORIZONTAL_ALIGNMENT_CENTER,time_box.size.x,20 if size.x>330 else 16,Art.CHARCOAL)
+		var evidence: Array = [["收款章・甲件","收據留存聯"],["交接簽記","引用甲影本"],["晚班輪值欄","附件袋收原件"]][i]
+		for line: int in 2:
+			draw_string(font,Vector2(time_box.position.x,time_box.position.y+36+line*15),evidence[line],HORIZONTAL_ALIGNMENT_CENTER,time_box.size.x,11 if size.x<330 else 12,Art.RED if i == 0 else Art.CHARCOAL)
+
+		if progress[i] > 0:
+			var scar := Rect2(time_box.position+Vector2(0,-5),Vector2(time_box.size.x*progress[i],9))
+			draw_texture_rect_region(Seal,scar,Rect2(0,0,Seal.get_width()*progress[i],Seal.get_height()*.18),Color(1,1,1,.8))
+		for remnant: int in int(progress[i]*9):
+			var rx := time_box.position.x+remnant*(time_box.size.x/9)
+			draw_rect(Rect2(Vector2(rx,time_box.position.y-5),Vector2(5,11)),Color("c8b084"))
+			draw_line(Vector2(rx,time_box.end.y),Vector2(rx+4,time_box.end.y+4),Art.KRAFT,2,true)
 		var cover := Rect2(time_box.position+Vector2(time_box.size.x*progress[i],0),Vector2(time_box.size.x*(1-progress[i]),time_box.size.y))
 		if cover.size.x > 0:
 			draw_rect(Rect2(cover.position+Vector2(2,4),cover.size),Color(0,0,0,.24))
@@ -85,4 +97,4 @@ func _draw() -> void:
 			var fold := minf(12,cover.size.x*.35)
 			draw_colored_polygon(PackedVector2Array([cover.position,cover.position+Vector2(fold,-5),cover.position+Vector2(fold,cover.size.y)]),Color("dec593"))
 			draw_line(cover.position+Vector2(fold,-5),cover.position+Vector2(fold,cover.size.y),Art.KRAFT,1,true)
-		draw_string(font,Vector2(paper.position.x,paper.end.y-9),"已揭" if progress[i]>=1 else "%d／3 拖揭" % int(progress[i]*3),HORIZONTAL_ALIGNMENT_CENTER,paper.size.x,13,Art.CHARCOAL)
+		if not readonly: draw_string(font,Vector2(paper.position.x,paper.end.y-3),"全揭 3／3" if progress[i]>=1 else "未揭 0／3" if progress[i] == 0 else "%d／3 拖揭" % int(progress[i]*3),HORIZONTAL_ALIGNMENT_CENTER,paper.size.x,13,Art.CHARCOAL)

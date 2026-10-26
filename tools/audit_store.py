@@ -8,6 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+ARCHIVED_PLANS = {'夜行列車_重製企劃_20261002': '_封存/20261022/企劃/夜行列車_重製企劃_20261002'}
 OUT = ROOT / 'docs/evidence/r3-store'
 SIBLINGS = ['rift-survivors', 'storm-apocalypse', 'doomsday-shooter', 'tower-defense',
             'skill', 'pixel-idle-farm-skill', 'village-siege', 'rift-forge-3d',
@@ -46,7 +47,7 @@ def shared():
         inventory.append(row)
     matches, scanned, unavailable = [], {}, []
     for name in SIBLINGS:
-        directory = ROOT.parent / name
+        directory = ROOT.parent / ARCHIVED_PLANS.get(name, name)
         if not directory.is_dir():
             unavailable.append(name)
             continue

@@ -7,11 +7,17 @@ var preview := -1
 var record_mode := false
 var highlights: Array = []
 var pinned: Array = []
+var pin_choices: Dictionary = {}
 var sealed := false
 var errors: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _process(_delta: float) -> void:
+	# Nested VBox reflow can move a claim after the ribbon's first draw.
+	# Follow the actual label endpoint while this dossier is on screen.
+	if record_mode and (sealed or not pinned.is_empty()): queue_redraw()
 
 func _draw() -> void:
 	if origin_mode:
@@ -37,7 +43,17 @@ func _draw() -> void:
 			else:
 				draw_circle(Vector2(x,42),6,Art.PAPER)
 				draw_arc(Vector2(x,42),6,0,TAU,32,Art.CHARCOAL,2 if active else 1,true)
+				# First original is a single ring; last original a double ring.
+				if i == 2: draw_arc(Vector2(x,42),10,0,TAU,32,Art.CHARCOAL,1,true)
 			if i in pinned or sealed:
+				var ink: Color = Art.RED if i in errors else Color(Art.CHARCOAL,.55) if not errors.is_empty() else Art.CHARCOAL
+				var claim := find_child("PinnedClaim"+str(i),true,false) as Label
+				if claim:
+					var endpoint := claim.global_position-global_position+Vector2(3,8)
+					var edge := width*i+3
+					draw_line(Vector2(x,42),Vector2(edge,42),ink,3,true)
+					draw_line(Vector2(edge,42),Vector2(edge,endpoint.y),ink,3,true)
+					draw_circle(Vector2(edge,endpoint.y),3,ink)
 				draw_circle(Vector2(x,7),4,Art.RED if i in errors else Art.CHARCOAL)
 				draw_line(Vector2(x,9),Vector2(x,15),Art.RED if i in errors else Art.CHARCOAL,2,true)
 	else:

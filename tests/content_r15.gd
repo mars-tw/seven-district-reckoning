@@ -45,7 +45,7 @@ func run() -> void:
 		check(candidates.size() == 3,"r15_three_claims")
 		for b: Dictionary in candidates: check(not b.text.contains("反駁") and not b.text.contains("支持") and not b.text.contains("17：50") and not b.text.contains("18：10"),"r15_claims_without_assigned_answers")
 		game.investigations.choose_pin(0,0); game.investigations.pin_record(0)
-		check(game.investigations.pin_error(0) == "先看這筆在 18：00 哪一側，再核對『全部』。","r15_first_error_direction_only")
+		check(game.investigations.pin_error(0) == "先看這筆在 18：00 哪一側，再核對量詞。","r15_first_error_direction_only")
 		game.investigations.unpin_record(0); game.investigations.choose_pin(0,0); game.investigations.pin_record(0)
 		check(game.investigations.pin_error(0).begins_with("再看陳奕廷") and not game.investigations.pin_error(0).contains("應反駁"),"r15_second_error_question_not_solution")
 		game.investigations.unpin_record(0); game.investigations.reference_support(0); game.investigations.reference_support(2)

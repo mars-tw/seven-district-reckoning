@@ -6,6 +6,7 @@ extends Node
 signal profile_changed(settings: Dictionary)
 
 const DATA_PATH := "res://data/device_profiles.json"
+const SoftwareBudget = preload("res://scripts/systems/software_render_budget.gd")
 const PROFILES := ["phone", "tablet", "desktop"]
 const PREF_KEYS := ["resolution_scale", "muted", "sensitivity", "sprint_toggle"]
 var settings_path := "user://device-preferences-v1.cfg"
@@ -20,12 +21,25 @@ var _ambient: Array[Node3D] = []
 var _traffic: Array[Node3D] = []
 var _budget_clock := 0.0
 var _config := ConfigFile.new()
+var _software_renderer := false
 
 func _init() -> void:
+	_software_renderer = SoftwareBudget.detected()
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
 	if parsed is Dictionary:
 		for key: String in PROFILES:
 			_profiles[key] = parsed.get(key, {}).duplicate(true)
+
+func _ready() -> void:
+	if _software_renderer: get_tree().node_added.connect(_budget_added_node)
+
+func _budget_added_node(node: Node) -> void:
+	if node is GeometryInstance3D and is_instance_valid(_scene) and _scene.is_ancestor_of(node):
+		_budget_added_reference.call_deferred(weakref(node))
+
+func _budget_added_reference(reference: WeakRef) -> void:
+	var node: Node = reference.get_ref()
+	if is_instance_valid(node): SoftwareBudget.apply_geometry(node)
 
 static func classify(viewport: Vector2, pointer_touch: bool, device_hint: String = "") -> String:
 	var hint := device_hint.to_lower()
@@ -61,6 +75,16 @@ func get_settings() -> Dictionary:
 	result.merge(_preferences, true)
 	result["profile"] = _profile
 	result["requested_profile"] = _requested
+	if _software_renderer:
+		result["resolution_scale"] = 0.5
+		result["shadows"] = false
+		result["camera_distance"] = minf(float(result["camera_distance"]),120.0)
+		result["building_distance"] = minf(float(result["building_distance"]),100.0)
+		result["prop_distance"] = minf(float(result["prop_distance"]),50.0)
+		result["max_citizens"] = mini(int(result["max_citizens"]),4)
+		result["max_traffic"] = mini(int(result["max_traffic"]),1)
+		result["ambient_distance"] = minf(float(result["ambient_distance"]),60.0)
+		result["software_renderer"] = true
 	return result
 
 func set_preference(key: String, value: Variant, persist: bool = true) -> bool:
@@ -109,6 +133,7 @@ func apply_scene(scene: Node, focus: Node3D = null) -> void:
 	if settings.has("muted"): AudioServer.set_bus_mute(0, bool(settings["muted"]))
 
 func _apply_node(node: Node, settings: Dictionary, protected_actor: bool) -> void:
+	if _software_renderer: SoftwareBudget.apply_geometry(node)
 	protected_actor = protected_actor or node.is_in_group("player") or node.is_in_group("guards") or node.is_in_group("rescue_npcs")
 	if node is Camera3D: (node as Camera3D).far = float(settings["camera_distance"])
 	if node is Light3D:

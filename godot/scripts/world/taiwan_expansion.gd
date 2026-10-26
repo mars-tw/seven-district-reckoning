@@ -12,6 +12,7 @@ var player: Node3D = null
 var _startup_progress: RefCounted
 var _temporary_scene_owner: Node3D
 var _built := false
+var _terrain_draws: Array[MeshInstance3D] = []
 var _primed := false
 var _regions: Array[Dictionary] = []
 var _stations: Dictionary = {}
@@ -94,6 +95,10 @@ func prepare_world(optional_player: Node3D = null) -> bool:
 func build_world() -> bool:
 	if _built: return true
 	if not _primed or not _startup_running(): return false
+	for terrain_draw: MeshInstance3D in _terrain_draws:
+		if _startup_progress != null and not await _startup_progress.checkpoint(1,true): return false
+		terrain_draw.material_override = _material("soil",Color("718069"))
+		terrain_draw.visible = true
 	await _build_roads()
 	if not _startup_running(): return false
 	for region: Dictionary in _regions:
@@ -216,7 +221,8 @@ func _build_terrain() -> void:
 		var mesh := BoxMesh.new()
 		mesh.size = spec[1]
 		draw.mesh = mesh
-		draw.material_override = _material("soil",Color("718069"))
+		draw.visible = false # Native shader/material setup is deferred until core_ready.
+		_terrain_draws.append(draw)
 		draw.set_meta("device_keep_visible",true)
 		draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(draw)

@@ -54,7 +54,7 @@ func run() -> void:
 		for i: int in 3: game.investigations.choose_pin(i,[0,2,0][i]); game.investigations.pin_record(i)
 		panel.page = "pinning"; panel.show_page(); await settle(); layout("r12_wrong_pin"); check(h == header12(),"r12_wrong_pin_header_zero_delta")
 		var ink := "\n".join(panel.diagnostics().labels.map(func(l: Dictionary) -> String: return l.text))
-		check(ink.count("你選的｜\n反駁林秀蘭\n『全在前』") == 1 and ink.count("已核對\n18：10 在後\n反駁林秀蘭\n『全在前』") == 1,"r12_distinct_pin_source_and_wrong_choice")
+		check(ink.count("你選的\n反駁林秀蘭\n六點以前") == 1 and ink.count("已核對\n反駁林秀蘭\n六點以前") == 1,"r12_distinct_pin_source_and_wrong_choice")
 		game.investigations.unpin_record(0); check(game.investigations.entry().pins == [1,2],"r12_local_unpin_preserves_two")
 		game.investigations.choose_pin(0,1); game.investigations.pin_record(0); game.investigations.seal_records()
 		panel.page = "chain"; panel.show_page(); await settle(); layout("r12_voices_chain"); check(h == header12(),"r12_voices_sealed_header_zero_delta"); persisted("r12_voices")

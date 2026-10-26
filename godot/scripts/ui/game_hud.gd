@@ -1291,7 +1291,7 @@ func update_status(hp: float, weapon: String, heat: int, vehicle: String, prompt
 	_prompt_label.text = prompt if not prompt.is_empty() else "沿光柱前往目標，靠近後點右下黃鍵互動。" if device_profile in ["phone","tablet"] else "沿導航前往任務目標。靠近標示物件，按 E 互動。"
 	if investigations and investigations.street_at_source and not investigations.street_result().is_empty():
 		_prompt_label.text = ("點互動｜" if device_profile in ["phone","tablet"] else "E｜")+investigations.street_result().place+"｜互動"
-	if device_profile in ["phone","tablet"]: _prompt_panel.visible = not prompt.is_empty() and get_viewport().get_visible_rect().size.y >= 480
+	if device_profile in ["phone","tablet"]: _prompt_panel.visible = not prompt.is_empty() and get_viewport().get_visible_rect().size.y >= 480 and not (investigations and investigations.street_at_source and investigations.entry().complete)
 
 
 func set_map_markers(player_xz: Vector2, target_xz: Vector2) -> void:

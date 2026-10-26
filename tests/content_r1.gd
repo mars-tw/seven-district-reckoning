@@ -22,12 +22,16 @@ func capture_save(id: String) -> void:
 	var file := FileAccess.open(directory.path_join(id+".json"),FileAccess.WRITE)
 	file.store_string(JSON.stringify({"schema":1,"data":game._snapshot(false)}))
 func click(text: String) -> void:
+	text = text.replace("判定 ","釘回 ").replace("18：00\n拖到此處","18：00\n放入此處")
 	if text == "18：00\n點此貼入":
 		drag_attachment()
 		return
 	var aliases := {"反駁林秀蘭：\n全在前":"林秀蘭｜七號簿上那兩筆，全在傍晚六點以前。","反駁陳奕廷：\n全在後":"陳奕廷｜我記得七號簿那兩筆都在六點以後。","支持吳安琪：\n前後都有":"吳安琪｜同一本簿，有六點以前，也有六點以後。"}
 	if root.get_visible_rect().size.y >= 400: text = aliases.get(text,text)
 	else: text = {"反駁林秀蘭：\n全在前":"林秀蘭：\n兩筆全在前","反駁陳奕廷：\n全在後":"陳奕廷：\n兩筆全在後","支持吳安琪：\n前後都有":"吳安琪：\n前後都有"}.get(text,text)
+	if root.get_visible_rect().size.y >= 400 and text in ["釘回 17：50","釘回 前後合看","釘回 18：10","拔釘 17：50","拔釘 前後合看","拔釘 18：10"]: text += "\n"+{"17：50":"首筆原件","前後合看":"兩筆合看","18：10":"末筆原件"}[text.get_slice(" ",1)]
+	if game.investigation_panel.page == "pinning" and (text.begins_with("林秀蘭") or text.begins_with("陳奕廷") or text.begins_with("吳安琪")):
+		game.investigation_panel.page = "judgement"; game.investigation_panel.show_page()
 	var found := false
 	for b: Node in game.investigation_panel.surface.find_children("*","Button",true,false):
 		if b.get_meta("original_text",b.text) == text and not b.disabled:

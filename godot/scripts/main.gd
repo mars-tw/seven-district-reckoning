@@ -1,4 +1,6 @@
 extends Node3D
+const BootTraceScript = preload("res://scripts/systems/boot_trace.gd")
+const SoftwareBudgetScript = preload("res://scripts/systems/software_render_budget.gd")
 
 const PlayerScript = preload("res://scripts/player/player_controller.gd")
 const VehicleScript = preload("res://scripts/vehicles/arcade_vehicle.gd")
@@ -87,6 +89,8 @@ const StartupScript = preload("res://scripts/systems/startup_progress.gd")
 var startup_complete := false
 var expansion_complete := false
 var _title_world_hidden := false
+var _title_previous_disable_3d := false
+var _title_viewport: Viewport
 var _startup_started := false
 var _startup_progress: RefCounted
 # R1 fun/polish layer.
@@ -103,8 +107,10 @@ var revisits: Node
 var fraud_case: RefCounted
 var investigations: RefCounted
 var investigation_panel: CanvasLayer
+var _deferred_actor_visuals: Array[Dictionary] = []
 
 func _ready() -> void:
+	BootTraceScript.mark("main_scene_ready")
 	if _startup_started: return
 	_startup_started = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -148,16 +154,17 @@ func _ready() -> void:
 	player.position = Vector3(-56, 0.2, 52)
 	if not await _startup_progress.checkpoint(1,true): return
 	player.setup_visual(_model("hero"))
+	BootTraceScript.mark("hero_instance_complete")
 	if not await _startup_progress.checkpoint(1,true): return
 	player.interaction_requested.connect(_interact)
 	player.mount_requested.connect(_mount)
 	player.health_changed.connect(_on_health)
 	player.attacked.connect(_on_attack)
-	_create_vehicles()
+	if not await _create_vehicles(): return
 	if not await _startup_progress.checkpoint(1,true): return
-	_create_guards()
+	if not await _create_guards(): return
 	if not await _startup_progress.checkpoint(1,true): return
-	_create_rescues()
+	if not await _create_rescues(): return
 	if not await _startup_progress.checkpoint(1,true): return
 	_polish_characters()
 	_startup_progress.phase("district_life")
@@ -171,7 +178,7 @@ func _ready() -> void:
 	content_world.setup(self, optional, player)
 	if not await _startup_progress.checkpoint(0,true): return
 	_startup_progress.phase("contacts")
-	_create_contact_people()
+	if not await _create_contact_people(): return
 	for model: Node3D in contact_people: _apply_character_rim(model)
 	if not await _startup_progress.checkpoint(0,true): return
 	_startup_progress.phase("expansion_terrain")
@@ -288,6 +295,17 @@ func _ready() -> void:
 
 func _complete_expansion_background() -> void:
 	if not await _startup_progress.playable_frame(): return
+	# Distant mission actors keep their save IDs and physics definitions, but
+	# load real skeletal visuals after Start is already responsive.
+	_startup_progress.phase("actors")
+	for actor: Dictionary in _deferred_actor_visuals:
+		if not await _startup_progress.checkpoint(1,true): return
+		var node: Node3D = actor.node
+		if actor.guard: node.setup_visual(_model(actor.model))
+		else: node.attach_visual(_model(actor.model))
+		_apply_character_rim(node)
+		node.visible = true; node.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_deferred_actor_visuals.clear()
 	_startup_progress.phase("urban_detail")
 	urban_detail = await UrbanScript.bootstrap(self)
 	if not _startup_progress.running() or not is_instance_valid(urban_detail): return
@@ -504,19 +522,29 @@ func _create_lighting() -> void:
 	var world := WorldEnvironment.new()
 	district_environment = world
 	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
+	var software: bool = _startup_progress != null and _startup_progress._software_renderer
+	env.background_mode = Environment.BG_COLOR if software else Environment.BG_SKY
+	env.background_color = Color("af927e")
 	var sky := Sky.new()
+	# The iOS Simulator uses Apple's software OpenGL renderer. The authored
+	# panorama remains the background; mobile lighting already uses a color
+	# ambient, so do not bake an unused full-size reflection cubemap on camera creation.
+	if OS.has_feature("mobile"):
+		sky.radiance_size = Sky.RADIANCE_SIZE_32
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var sky_material := PanoramaSkyMaterial.new()
-	sky_material.panorama = load("res://assets/art/r8/dusk-sky.webp")
-	sky.sky_material = sky_material
-	env.sky = sky
+	if not software:
+		sky_material.panorama = load("res://assets/art/r8/dusk-sky.webp")
+		sky.sky_material = sky_material
+		env.sky = sky
 	# R1: sky-tinted ambient (mixed with a warm fill colour) instead of a flat
 	# grey fill, mild glow for the guidance beacon/sparks and a gentle grade.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_sky_contribution = 0.30
+	if OS.has_feature("mobile"): env.ambient_light_sky_contribution = 0.0
 	env.ambient_light_color = Color(0.69, 0.78, 0.86)
 	env.ambient_light_energy = 0.25
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if software else Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.10
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
@@ -528,6 +556,11 @@ func _create_lighting() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.68, 0.76, 0.80)
 	env.fog_density = 0.0014
+	if software:
+		env.glow_enabled = false
+		env.adjustment_enabled = false
+		env.fog_enabled = false
+		BootTraceScript.mark("software_3d_budget", {"resolution_scale":0.5,"materials":"unshaded_textured","sky":"clear_color"})
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
@@ -650,7 +683,7 @@ func _create_world() -> bool:
 	if not await _startup_progress.checkpoint(): return false
 	return _startup_progress.running()
 
-func _create_vehicles() -> void:
+func _create_vehicles() -> bool:
 	car = VehicleScript.new()
 	car.process_mode = Node.PROCESS_MODE_PAUSABLE
 	car.name = "Car"
@@ -658,6 +691,7 @@ func _create_vehicles() -> void:
 	car.position = Vector3(-57, 0.12, 35)
 	add_child(car)
 	car.setup_visual(_model("car"))
+	if not await _startup_progress.checkpoint(1,true): return false
 	bicycle = VehicleScript.new()
 	bicycle.process_mode = Node.PROCESS_MODE_PAUSABLE
 	bicycle.name = "Bicycle"
@@ -667,8 +701,9 @@ func _create_vehicles() -> void:
 	bicycle.setup_visual(_model("bicycle"))
 	targets["car"] = car.position
 	targets["bicycle"] = bicycle.position
+	return true
 
-func _create_guards() -> void:
+func _create_guards() -> bool:
 	for i: int in range(1, 3):
 		var guard: CharacterBody3D = GuardScript.new()
 		guard.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -676,21 +711,26 @@ func _create_guards() -> void:
 		guard.position = Vector3(-33 + i * 4, 0.15, -19)
 		add_child(guard)
 		guard.target = player
-		guard.setup_visual(_model("guard"))
+		guard.visible = false; guard.process_mode = Node.PROCESS_MODE_DISABLED
+		_deferred_actor_visuals.append({"node":guard,"model":"guard","guard":true})
 		guard.add_child(ContactShadowScript.new())
 		var patrol: Array[Vector3] = [guard.position, guard.position + Vector3(6, 0, 4)]
 		guard.patrol_points = patrol
 		guard.defeated.connect(func() -> void: _event("defeat_guard", guard.name))
 		guards[guard.name] = guard
 		targets[guard.name] = guard.position
+		if not await _startup_progress.checkpoint(1,true): return false
+	return true
 
-func _create_rescues() -> void:
+func _create_rescues() -> bool:
 	var positions: Dictionary = {"rescue_A": Vector3(25, 0.15, 29), "rescue_B": Vector3(29, 0.15, 34), "extra_A": Vector3(44, 0.15, 31), "extra_B": Vector3(48, 0.15, 31)}
 	for id: String in positions:
 		var person: CharacterBody3D = RescueScript.new()
 		person.process_mode = Node.PROCESS_MODE_PAUSABLE
 		var characters: Dictionary = {"rescue_A":"civilian_human","rescue_B":"zhou_human","extra_A":"yuan_human","extra_B":"civilian_human"}
-		person.configure(id, _model(characters[id]))
+		person.configure(id, null)
+		person.visible = false; person.process_mode = Node.PROCESS_MODE_DISABLED
+		_deferred_actor_visuals.append({"node":person,"model":characters[id],"guard":false})
 		add_child(person)
 		person.position = positions[id]
 		person.add_child(ContactShadowScript.new())
@@ -698,6 +738,8 @@ func _create_rescues() -> void:
 		person.safe_arrival.connect(_safe_arrival)
 		people[id] = person
 		targets[id] = person.position
+		if not await _startup_progress.checkpoint(1,true): return false
+	return true
 
 func _add_object(id: String, caption: String, event: String, model_name: String, p: Vector3, size: Vector3, can_break: bool = false) -> void:
 	var object: StaticBody3D = ObjectScript.new()
@@ -765,15 +807,22 @@ func _ground_grain() -> NoiseTexture2D:
 	return _ground_texture
 
 func _model(key: String) -> PackedScene:
-	if key == "hero": return load("res://assets/models/r10/hero_human.glb") as PackedScene
-	if key == "mei_human": return load("res://assets/models/r9/mei_human.glb") as PackedScene
+	if key == "hero": return _load_boot_model("res://assets/models/r10/hero_human.glb")
+	if key == "mei_human": return _load_boot_model("res://assets/models/r9/mei_human.glb")
 	var aliases: Dictionary = {"hero":"hero_human","guard":"guard_human","civilian":"civilian_human","office_tower_a":"urban_tower_a","office_tower_b":"urban_tower_b","office_tower_c":"urban_tower_c"}
 	var upgraded: String = str(aliases.get(key,key))
 	if ResourceLoader.exists("res://assets/models/%s.glb" % upgraded): key = upgraded
 	var path := "res://assets/models/%s.glb" % key
 	if ResourceLoader.exists(path):
-		return load(path) as PackedScene
+		return _load_boot_model(path)
 	return null
+
+func _load_boot_model(path: String) -> PackedScene:
+	var started := Time.get_ticks_msec()
+	BootTraceScript.mark("resource_begin", {"path":path})
+	var result := load(path) as PackedScene
+	BootTraceScript.mark("resource_end", {"path":path,"duration_ms":Time.get_ticks_msec()-started,"loaded":result != null})
+	return result
 
 func _place(key: String, p: Vector3) -> Node3D:
 	var packed := _model(key)
@@ -838,6 +887,8 @@ func _new_game() -> void:
 		Engine.set_meta("seven_district_preferences",street_state.to_dict())
 		get_tree().reload_current_scene()
 		return
+	BootTraceScript.mark("shader_warmup_begin", {"kind":"first_visible_world_frame"})
+	if DisplayServer.get_name() != "headless": _startup_progress.prioritize_world_frame()
 	_set_title_world_hidden(false)
 	_resume()
 	play_started = true
@@ -876,6 +927,26 @@ func _new_game() -> void:
 	player.velocity = Vector3.ZERO
 	checkpoint_state = _snapshot(false)
 	_announce_mission()
+	_record_world_frame.call_deferred()
+
+func _record_world_frame() -> void:
+	if DisplayServer.get_name() == "headless":
+		BootTraceScript.mark("shader_warmup_skipped", {"reason":"headless"})
+		return
+	while is_inside_tree():
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree(): return
+		await get_tree().process_frame # Do not resume construction from a renderer callback.
+		if not is_inside_tree(): return
+		var viewport := get_viewport()
+		var camera := viewport.get_camera_3d()
+		if is_instance_valid(story_intro) or viewport.disable_3d or not is_visible_in_tree(): continue
+		if not is_instance_valid(camera) or not camera.is_current(): continue
+		var draws := viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		if draws <= 0: continue
+		BootTraceScript.mark("shader_warmup_end", {"frames_drawn":Engine.get_frames_drawn(),"draw_calls_3d":draws})
+		_startup_progress.release_world_frame_priority()
+		return
 
 func _case_changed() -> void:
 	_save(false)
@@ -890,6 +961,14 @@ func _resume() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if OS.has_feature("web") or (touch_controls and touch_controls.enabled) else Input.MOUSE_MODE_CAPTURED
 
 func _set_title_world_hidden(value: bool) -> void:
+	if value != _title_world_hidden:
+		if value:
+			_title_viewport = get_viewport()
+			_title_previous_disable_3d = _title_viewport.disable_3d
+			_title_viewport.disable_3d = true
+		else:
+			if is_instance_valid(_title_viewport): _title_viewport.disable_3d = _title_previous_disable_3d
+			_title_viewport = null
 	_title_world_hidden = value
 	visible = not value
 
@@ -1024,7 +1103,7 @@ func _mark_life_station(id: String) -> void:
 func _discover_life_station(id: String) -> void:
 	if play_started: taiwan_life.discover_station(id,player.global_position)
 
-func _create_contact_people() -> void:
+func _create_contact_people() -> bool:
 	var entries: Array = [
 		["mei_human",Vector3(-52,0.12,57),"美晴｜車店主理人"],
 		["yuan_human",Vector3(-99,0.06,98),"予安｜街區整理者"],
@@ -1069,6 +1148,9 @@ func _create_contact_people() -> void:
 		label.pixel_size = .006
 		label.modulate = Color("dfd4ac")
 		model.add_child(label)
+
+		if not await _startup_progress.checkpoint(1,true): return false
+	return true
 
 func _is_near_supply_shop() -> bool:
 	return play_started and player.global_position.distance_to(Vector3(-58,0.1,57))<=6.0 and player.mounted_vehicle==null
@@ -1202,8 +1284,11 @@ func _update_daylight(delta: float) -> void:
 	env.ambient_light_color = Color("667792").lerp(Color("d8d2c4"),daylight).lerp(Color("e0b48c"),dusk*0.3)
 	env.fog_light_color = Color("2e394e").lerp(Color("bcc9cc"),daylight).lerp(Color("d49d72"),dusk*0.3)
 	env.fog_density = 0.0030 if street_state.quality=="performance" else 0.0036
-	var sky_material := env.sky.sky_material as PanoramaSkyMaterial
-	sky_material.energy_multiplier = lerpf(0.20,2.1,daylight)
+	if env.sky:
+		var sky_material := env.sky.sky_material as PanoramaSkyMaterial
+		sky_material.energy_multiplier = lerpf(0.20,2.1,daylight)
+	else:
+		env.background_color = env.fog_light_color
 	env.fog_sky_affect = 0.0
 
 func _start_optional(id: String) -> void:
@@ -1414,6 +1499,10 @@ func _safe_arrival(id: String) -> void:
 		people[id].label.text = "受困者｜在集合點等候"
 
 func _interact() -> void:
+	if play_started and not get_tree().paused and investigations and investigations.street_at_source and investigations.entry().complete:
+		get_node("InvestigationField").revisit_archive()
+		touch_controls.confirm_interaction()
+		return
 	if play_started and not get_tree().paused and investigations:
 		var found: int = investigations.collect(player.global_position,player.mounted_vehicle == null)
 		if found >= 0:
@@ -1936,10 +2025,12 @@ func _start_story() -> void:
 	story_intro = StoryIntroScript.new()
 	story_intro.finished.connect(_on_story_finished)
 	add_child(story_intro)
+	if OS.has_feature("mobile"): _set_title_world_hidden(true)
 	get_tree().paused = true
 
 func _on_story_finished(_skipped: bool) -> void:
 	story_intro = null
+	_set_title_world_hidden(false)
 	_resume()
 	_announce_mission()
 	if fraud_case.preserve_message():
@@ -2003,6 +2094,9 @@ func _polish_characters() -> void:
 
 ## Rim light lifts dark clothing off the street and makes 64px silhouettes read.
 func _apply_character_rim(root: Node) -> void:
+	if _startup_progress != null and _startup_progress._software_renderer:
+		SoftwareBudgetScript.apply_subtree(root)
+		return
 	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null or mesh_node.get_script() != null: continue
@@ -2183,6 +2277,8 @@ func _run_integration_checks() -> void:
 	get_tree().quit()
 
 func _exit_tree() -> void:
+	if _title_world_hidden and is_instance_valid(_title_viewport):
+		_title_viewport.disable_3d = _title_previous_disable_3d
 	if _startup_progress != null: _startup_progress.cancel()
 	# Stop R1 audio so no playback object outlives the scene at shutdown.
 	for sfx: AudioStreamPlayer in _sfx.values():

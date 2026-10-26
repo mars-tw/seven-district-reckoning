@@ -28,7 +28,7 @@ func run() -> void:
 		await settle(); layout("r13_manual_reveal")
 		press_text("17：42\n點選拿起收據"); await settle(); layout("r13_target_inset")
 		var frame: Control = panel.surface.find_child("AttachmentTarget",true,false)
-		var heading: Label = panel.surface.find_children("*","Label",true,false).filter(func(l: Label) -> bool: return l.get_meta("original_text",l.text).begins_with("丙｜輪值資料"))[0]
+		var heading: Label = panel.surface.find_children("*","Label",true,false).filter(func(l: Label) -> bool: return l.get_meta("original_text",l.text) == "丙件輪值\n原件附件袋")[0]
 		check(heading.get_global_rect().position.x-frame.get_global_rect().position.x >= 4,"r13_frame_four_pixels_clear_of_heading")
 		for ink: Dictionary in panel.diagnostics().buttons+panel.diagnostics().labels:
 			for line: String in ink.rendered_text.split("\n"): check(not line.begins_with("｜"),"r13_no_leading_separator")

@@ -24,10 +24,7 @@ func configure(id: String, model: PackedScene) -> void:
 	collision.shape = capsule
 	collision.position.y = 0.88
 	add_child(collision)
-	if model:
-		visual = model.instantiate() as Node3D
-		add_child(visual)
-		animator = _find_animator(visual)
+	attach_visual(model)
 	label = Label3D.new()
 	label.text = "受困者｜E 交談"
 	label.position.y = 2.3
@@ -39,6 +36,12 @@ func configure(id: String, model: PackedScene) -> void:
 		label.font = load("res://assets/fonts/SevenDistrictSansTC-Regular.otf") as Font
 	add_child(label)
 	add_to_group("rescue_people")
+
+func attach_visual(model: PackedScene) -> void:
+	if model == null or is_instance_valid(visual): return
+	visual = model.instantiate() as Node3D
+	add_child(visual)
+	animator = _find_animator(visual)
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():

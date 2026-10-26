@@ -34,19 +34,36 @@ var history_index := 0
 var reveal_count := -1
 var reveal_clock := 0.0
 var attachment_receipt: Control
+var attachment_wrong: Control
+var attachment_returning := false
+var attachment_return_started := 0
+var attachment_return_from := Vector2.ZERO
+var attachment_return_to := Vector2.ZERO
+var archive_focus := -1
 var attachment_target: Control
 var attachment_start := Vector2.ZERO
 var attachment_held := false
 var attachment_moved := false
 var attachment_lane: Control
 var reviewed_originals: Array = []
+var payment_reviewed: Array = []
+var attachment_hover := "idle"
+var archive_indices: Array = []
+var lock_notice := ""
 const Paper = preload("res://scripts/ui/investigation_paper.gd")
 const Rail = preload("res://scripts/ui/investigation_rail.gd")
 const Links = preload("res://scripts/ui/investigation_links.gd")
 const TimeMask = preload("res://scripts/ui/investigation_time_mask.gd")
 
 func _process(_delta: float) -> void:
-	pass # Time covers move only while the player holds or drags them.
+	if not attachment_returning or not is_instance_valid(drag_ghost): return
+	var progress := clampf(float(Time.get_ticks_msec()-attachment_return_started)/1100.0,0,1)
+	drag_ghost.position = attachment_return_from.lerp(attachment_return_to,1.0-pow(1.0-progress,3))
+	var overlay := surface.find_child("DropStateFeedback",true,false)
+	if overlay: overlay.queue_redraw()
+	if progress >= 1:
+		attachment_returning = false; attachment_hover = "idle"; selected_document = -1
+		notice = "位置不對，收據已退回原位。"; show_page()
 
 var original_return := ""
 var action_offset := randi_range(0,2)
@@ -56,10 +73,12 @@ func first_hint(kind: String, detail: String) -> String:
 	var errors: Array = manager.entry().history.filter(func(e: Dictionary) -> bool: return e.kind == kind and not e.feedback.is_empty())
 	if kind == "pin": return detail
 	if errors.size() > 1: return detail
-	return {"action":"甲乙的收費條件仍有衝突。回看兩處黃標與乙的備註。","relation":"你把引用方向讀反了，先回看『附件：』或『接班依據：』那一句。","pin":"這筆時間與你選的『全部』說法對不上。回看分界兩側的原件。"}.get(kind,detail)
+	return {"action":"甲乙的收費條件仍有衝突。回看兩處黃標與乙的備註。","relation":"你把引用方向讀反了，先回看『附件：』或『接班依據：』那一句。","pin":"這筆時間與你選的量詞說法對不上。回看分界兩側的原件。"}.get(kind,detail)
 
 func open_original(index: int) -> void:
 	original_return = page
+	if page == "archive" and manager.active == "second_help" and manager.street_result().get("choice",0) == 1 and not index in payment_reviewed:
+		payment_reviewed.append(index)
 	if manager.definition().mode == "contradiction" and manager.entry().compared and not index in reviewed_originals: reviewed_originals.append(index)
 	document = index
 	page = "original"
@@ -68,6 +87,7 @@ func open_original(index: int) -> void:
 func original_page() -> void:
 	var doc: Dictionary = manager.definition().documents[document]
 	label("完整原件｜"+doc.title,18)
+	if original_return == "archive" and manager.street_result().get("replay",false): label("分支回放｜不改封存紀錄",14,Art.RED)
 	var original_body := body
 	var side: VBoxContainer
 	if get_viewport().get_visible_rect().size.y < 400:
@@ -75,16 +95,43 @@ func original_page() -> void:
 		var source := VBoxContainer.new(); source.size_flags_horizontal = Control.SIZE_EXPAND_FILL; split.add_child(source)
 		side = VBoxContainer.new(); side.size_flags_horizontal = Control.SIZE_EXPAND_FILL; split.add_child(side)
 		body = source
+	label("提供者："+(["林秀蘭","陳奕廷","吳安琪"][document] if manager.active == "three_voices" else "美晴；留存地點："+doc.place),14)
 	label(manager.document_text(document),16)
 	if side: body = side
 	if manager.definition().mode == "contradiction":
 		var paper := Paper.make(doc,[doc.fields[2]],0 if manager.entry().citations.get(str(document),-1) == 2 else -1,[],true,func(_i: int) -> void: pass)
 		body.add_child(paper)
-	button("收起原件，返回判定",func() -> void: page = original_return; show_page(),null,true)
+	if original_return == "archive":
+		archive_focus = document
+	else:
+		button("收起原件，返回判定",func() -> void: page = original_return; show_page(),null,true)
 	body = original_body
 
+func open_archive(indices: Array) -> void:
+	archive_indices = indices.duplicate()
+	archive_focus = -1
+	page = "archive"
+	hud.get_tree().paused = true
+	show_page()
+
+func archive_page() -> void:
+	label("公告欄原件回訪｜留存 %d 份" % archive_indices.size(),19)
+	if manager.street_result().get("replay",false): label("分支回放｜不改封存紀錄",14,Art.RED)
+	if manager.active == "second_help" and manager.street_result().get("choice",0) == 1:
+		label("回店核對｜已展開 %d／2；撤回結果未知。" % payment_reviewed.size(),14)
+	label("選紙件回看，收起後可重開證據鏈。",14)
+	for index: int in archive_indices:
+		button("回看原件｜"+manager.definition().documents[index].title,func() -> void: open_original(index))
+	button("回到封存證據鏈",func() -> void: page = "chain"; show_page(),null,true)
+
+func missing_reviews() -> String:
+	var missing: Array[String] = []
+	for i: int in 2:
+		if not i in reviewed_originals: missing.append(["甲件","乙件"][i])
+	return "尚欠"+"、".join(missing)+"回看" if not missing.is_empty() else ""
+
 func _attachment_input(event: InputEvent) -> void:
-	if not is_instance_valid(attachment_receipt): return
+	if not is_instance_valid(attachment_receipt) or attachment_returning: return
 	var pos := Vector2.ZERO
 	var down := false
 	var up := false
@@ -101,7 +148,7 @@ func _attachment_input(event: InputEvent) -> void:
 	if down and attachment_receipt.get_global_rect().has_point(pos):
 		attachment_held = true; attachment_moved = false; attachment_start = pos
 	if not attachment_held: return
-	if motion and pos.distance_to(attachment_start) > 8:
+	if motion and (attachment_moved or pos.distance_to(attachment_start) > 8):
 		attachment_moved = true
 		if not is_instance_valid(drag_ghost):
 			drag_ghost = Label.new()
@@ -120,9 +167,23 @@ func _attachment_input(event: InputEvent) -> void:
 			drag_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			drag_ghost.z_index = 100
 			surface.add_child(drag_ghost)
+		attachment_hover = "correct" if attachment_target.get_global_rect().has_point(pos) else "wrong" if attachment_wrong.get_global_rect().has_point(pos) or attachment_receipt.get_global_rect().has_point(pos) or pos.y < attachment_receipt.global_position.y else "dragging"
+		drag_ghost.text = "甲 17：42\n"+{"correct":"放下後核對","wrong":"放下後核對","dragging":"拖曳中"}[attachment_hover]
+		drag_ghost.add_theme_color_override("font_color",Art.CHARCOAL)
+		var ghost_shadow := StyleBoxFlat.new(); ghost_shadow.bg_color = Art.PAPER
+		ghost_shadow.content_margin_top = 1; ghost_shadow.content_margin_bottom = 1
+		ghost_shadow.content_margin_left = 4; ghost_shadow.content_margin_right = 4
+		ghost_shadow.border_color = Art.CHARCOAL
+		ghost_shadow.set_border_width_all(4 if attachment_hover != "dragging" else 2)
+		ghost_shadow.shadow_color = Color(0,0,0,.5); ghost_shadow.shadow_size = 2; ghost_shadow.shadow_offset = Vector2(1,1)
+		drag_ghost.add_theme_stylebox_override("normal",ghost_shadow)
+		var overlay := surface.find_child("DropStateFeedback",true,false)
+		if overlay: overlay.queue_redraw()
 		attachment_receipt.modulate.a = .35
 		drag_ghost.size = Vector2(96,48)
-		drag_ghost.position = Vector2(clampf(pos.x-48,attachment_lane.global_position.x,attachment_lane.get_global_rect().end.x-96),attachment_lane.global_position.y+4)
+		# The finger owns the hit test. The paper preview stays in its separate
+		# lane above all destination ink, including throughout the return tween.
+		drag_ghost.position = Vector2(clampf(pos.x-48,attachment_lane.global_position.x,attachment_lane.get_global_rect().end.x-96),attachment_lane.global_position.y+1)
 		get_viewport().set_input_as_handled()
 	if up:
 		attachment_held = false
@@ -130,12 +191,34 @@ func _attachment_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if attachment_target.get_global_rect().has_point(pos):
 				manager.seal_time(0); notice = ""
+			elif attachment_wrong.get_global_rect().has_point(pos):
+				attachment_returning = true; attachment_hover = "wrong"
+				drag_ghost.text = "甲 17：42\n退回中"
+				attachment_receipt.modulate.a = 1
+				for source_ink: Button in attachment_receipt.find_children("*","Button",true,false):
+					source_ink.text = "17：42\n退回中"; source_ink.set_meta("original_text",source_ink.text)
+				attachment_return_started = Time.get_ticks_msec()
+				attachment_return_from = drag_ghost.position
+				attachment_return_to = Vector2(attachment_receipt.get_global_rect().get_center().x-48,attachment_lane.global_position.y+1)
+				hud.get_parent()._emit_web_state()
+				return
 			else:
 				selected_document = -1
 				notice = "位置不對，收據已退回原位。"
+			attachment_hover = "idle"
 			show_page()
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(surface) and page == "solve" and manager.definition().get("mode") == "contradiction" and manager.entry().compared and not missing_reviews().is_empty():
+		var point := Vector2.ZERO
+		var pressed := false
+		if event is InputEventScreenTouch: point = event.position; pressed = event.pressed
+		elif event is InputEventMouseButton: point = event.position; pressed = event.pressed
+		if pressed:
+			for blocked: Button in surface.find_children("*","Button",true,false):
+				if blocked.disabled and blocked.get_global_rect().has_point(point):
+					lock_notice = missing_reviews(); notice = lock_notice
+					show_page.call_deferred(); get_viewport().set_input_as_handled(); return
 	if is_instance_valid(surface) and page == "solve" and manager.definition().get("mode") == "timeline" and manager.entry().time_checked:
 		_attachment_input(event)
 		return
@@ -262,6 +345,7 @@ func open_case(id: String) -> void:
 	statement = 0
 	selected_document = -1
 	reviewed_originals.clear()
+	archive_focus = -1; archive_indices.clear()
 	notice = ""
 	cited_fields.clear()
 	display_cards.clear()
@@ -395,6 +479,9 @@ func source_summary() -> void:
 	for i: int in c.documents.size():
 		var d: Dictionary = c.documents[i]
 		sources.append(("已留存" if i in manager.entry().collected else "待訪")+["甲 ","乙 ","丙 "][i]+d.title.get_slice("｜",1))
+	if manager.active == "second_help" and manager.entry().compared and not manager.entry().complete:
+		sources.clear()
+		for i: int in 2: sources.append(["甲","乙"][i]+("已展開核對" if i in reviewed_originals else "已收件・尚待展開"))
 	label("｜".join(sources),13 if get_viewport().get_visible_rect().size.y < 400 else 12 if get_viewport().get_visible_rect().size.x < 360 else 14,Color("65502c")).name = "SourceSummary"
 
 func record_strip(sealed: bool = false, pinning: bool = false) -> void:
@@ -403,10 +490,11 @@ func record_strip(sealed: bool = false, pinning: bool = false) -> void:
 	strip.record_mode = true
 	strip.sealed = sealed
 	strip.pinned = manager.entry().pins
+	strip.pin_choices = manager.entry().pin_choices.duplicate()
 	for i: int in 3:
 		if not manager.pin_error(i).is_empty(): strip.errors.append(i)
 	strip.highlights = ([0] if selected_document == 0 else [2] if selected_document == 1 else [0,1,2]) if selected_document >= 0 else [[2],[0],[0,1,2]][statement]
-	strip.custom_minimum_size.y = (210 if compact and get_viewport().get_visible_rect().size.y >= 400 else 184 if compact else 232) if sealed or pinning else 150
+	strip.custom_minimum_size.y = (184 if get_viewport().get_visible_rect().size.y < 400 else 200 if compact else 208) if sealed else (168 if get_viewport().get_visible_rect().size.y < 400 else 184) if pinning else 150
 	body.add_child(strip)
 	var columns := HBoxContainer.new()
 	strip.add_child(columns)
@@ -424,7 +512,7 @@ func record_strip(sealed: bool = false, pinning: bool = false) -> void:
 		time.add_theme_font_size_override("font_size",18 if not compact else 16)
 		time.add_theme_color_override("font_color",Art.CHARCOAL)
 		cell.add_child(time)
-		for text: String in [["首筆原文","玩家推論","末筆原文"][i],["林秀蘭記收件\n未記發言","首筆＋末筆\n不新增原件","陳奕廷記收件\n未記發言"][i]]:
+		for text: String in [["首筆原件\n林秀蘭記收件","玩家推論\n不新增原件","末筆原件\n陳奕廷記收件"][i]]:
 			var caption := Label.new()
 			caption.text = text
 			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -433,21 +521,23 @@ func record_strip(sealed: bool = false, pinning: bool = false) -> void:
 			cell.add_child(caption)
 		if sealed or i in manager.entry().pins:
 			var result := Label.new()
+			result.name = "PinnedClaim"+str(i)
 			var choice: int = int(manager.entry().pin_choices.get(str(i),[1,2,0][i]))
 			var wrong: bool = not manager.pin_error(i).is_empty()
-			result.text = "你選的｜\n"+["反駁林秀蘭\n『全在前』","反駁陳奕廷\n『全在後』","支持吳安琪\n『前後都有』"][choice] if wrong else ["已核對\n17：50 在前\n反駁陳奕廷\n『全在後』","已核對\n支持吳安琪\n『前後都有』","已核對\n18：10 在後\n反駁林秀蘭\n『全在前』"][i]
+			result.text = "你選的\n"+["反駁林秀蘭\n六點以前","反駁陳奕廷\n六點以後","支持吳安琪\n前後都有"][choice] if wrong else ["已核對\n反駁陳奕廷\n六點以後","已核對\n支持吳安琪\n前後都有","已核對\n反駁林秀蘭\n六點以前"][i]
 			if get_viewport().get_visible_rect().size.y < 400 and not wrong:
-				result.text = ["已核對\n反駁陳奕廷\n『全在後』","已核對\n支持吳安琪\n『前後都有』","已核對\n反駁林秀蘭\n『全在前』"][i]
+				result.text = ["已核對\n反駁陳奕廷\n六點以後","已核對\n支持吳安琪\n前後都有","已核對\n反駁林秀蘭\n六點以前"][i]
 			result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			result.add_theme_font_size_override("font_size",12)
-			result.add_theme_color_override("font_color",Art.RED if not manager.pin_error(i).is_empty() else Art.CHARCOAL)
+			result.add_theme_color_override("font_color",[Color("654528"),Color("354652"),Color("54425e")][choice])
+			if not strip.errors.is_empty() and not wrong: cell.modulate.a = 1.0
 			if wrong:
 				var frame := StyleBoxFlat.new(); frame.bg_color = Art.PAPER; frame.border_color = Art.RED; frame.set_border_width_all(3)
 				result.add_theme_stylebox_override("normal",frame)
 			cell.add_child(result)
 	if sealed and not compact:
 		label("兩筆原始紀錄 → 玩家推論",18)
-		label("17：50 在前，18：10 在後。\n合看支持吳安琪『前後都有』；\n18：00 只作分界，沒有第三筆原件。",16)
+		label("17：50 在前，18：10 在後。\n合看支持吳安琪前後都有；\n18：00 只作分界，沒有第三筆原件。",16)
 
 func spread() -> void:
 	if not compact: label(manager.definition().reference,13)
@@ -465,27 +555,24 @@ func spread() -> void:
 			else: b.tooltip_text = "展開完整原件"
 
 class AttachedReceipt extends Control:
+	## A filing link, never a second receipt drawn over the original documents.
 	func _draw() -> void:
-		draw_set_transform(Vector2.ZERO,0,Vector2(1,size.y/92.0))
-		var paper := Rect2(size.x*.42,8,size.x*.55,72)
-		draw_style_box(Art.paper(),paper); draw_rect(paper,Art.KRAFT,false,1)
-		draw_string(get_theme_default_font(),paper.position+Vector2(12,24),"丙｜輪值資料",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Art.CHARCOAL)
-		draw_string(get_theme_default_font(),paper.position+Vector2(12,51),"18：00",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Art.CHARCOAL)
-		var receipt := Rect2(10,24,size.x*.43,60)
-		draw_style_box(Art.paper(),receipt); draw_rect(receipt,Art.KRAFT,false,1)
-		draw_string(get_theme_default_font(),receipt.position+Vector2(8,23),"甲 收據 17：42",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Art.CHARCOAL)
-		draw_rect(Rect2(receipt.position+Vector2(receipt.size.x-30,-6),Vector2(43,14)),Color("c8b084"))
-		draw_line(Vector2(24,60),Vector2(size.x*.35,60),Art.RED,2,true)
+		var left := Vector2(size.x/6.0,5)
+		var right := Vector2(size.x*5.0/6.0,5)
+		draw_line(left,right,Art.KRAFT,1.5,true)
+		draw_line(left,left+Vector2(0,7),Art.KRAFT,1.5,true)
+		draw_line(right,right+Vector2(0,7),Art.KRAFT,1.5,true)
+		draw_string(get_theme_default_font(),Vector2(4,28),"歸檔：甲原件 → 丙附件袋",HORIZONTAL_ALIGNMENT_CENTER,size.x-8,14,Art.CHARCOAL)
 
 func sealed_results() -> void:
 	var c: Dictionary = manager.definition()
+	if page == "chain":
+		_review_chain()
+		return
 	label("封存回顧｜"+c.result,22,Art.CHARCOAL)
 	label("最後封存選擇｜"+((["甲乙留存，付款暫停","收據 → 摘要 → 輪值","三筆判定已核對"] if get_viewport().get_visible_rect().size.y < 400 else ["留存甲乙，暫停付款","甲 → 乙 → 丙；兩段引用已選","首筆反駁陳奕廷；末筆反駁林秀蘭；合看支持吳安琪"])[["contradiction","timeline","testimony"].find(c.mode)]),14)
 	if page == "history":
 		_review_history()
-		return
-	if page == "chain":
-		_review_chain()
 		return
 	if c.mode == "testimony":
 		var original_body := body
@@ -517,15 +604,16 @@ func sealed_results() -> void:
 		documents_row = row()
 		for i: int in 3:
 			var doc: Dictionary = c.documents[i].duplicate()
+			doc.title = ["甲 車店收據","乙 交接摘要","丙 輪值資料"][i]
 			if result_column: doc.title = ["甲","乙","丙"][i]
-			var fields: Array = [["17：42\n收據"],["17：55\n附件：甲"],["18：00\n輪值起點"]][i]
+			var fields: Array = [["17：42\n甲原件"],["17：55\n引用影本"],["18：00\n收存原件"]][i]
 			var paper := Paper.make(doc,fields,0,[],true,func(_field: int) -> void: pass)
 			(documents_row if documents_row else body).add_child(paper)
 			for b: Button in paper.find_children("*","Button",true,false):
 				b.disabled = true
 				b.add_theme_color_override("font_disabled_color",Art.CHARCOAL)
 				b.add_theme_stylebox_override("disabled",b.get_theme_stylebox("normal"))
-		var attached := AttachedReceipt.new(); attached.name = "TapedReceipt"; attached.custom_minimum_size.y = 64 if get_viewport().get_visible_rect().size.y < 400 else 92; body.add_child(attached)
+		var attached := AttachedReceipt.new(); attached.name = "TapedReceipt"; attached.custom_minimum_size.y = 34; body.add_child(attached)
 		if result_column: body = result_column
 		label("收據早於晚班，晚班開立的猜測已被推翻。",18)
 		label(c.boundary,14,Color("65502c"))
@@ -544,13 +632,15 @@ func illustration_caption() -> String:
 		var times := PackedStringArray()
 		for i: int in 3: times.append(["17：42","17：55","18：00"][i] if manager.entry().complete or manager.entry().reveal_steps[i] == 3 else "待揭")
 		return " → ".join(times)
+	if manager.active == "second_help" and manager.street_result().get("replay",false): return "分支回放｜封存紀錄不變"
 	if manager.entry().complete: return "封存｜原件已歸位"
-	if manager.active == "second_help": return "黃標 %d／2" % [int(manager.entry().citations.get("0",-1) == 2)+int(manager.entry().citations.get("1",-1) == 2)]
+	if manager.active == "second_help": return "收費句黃標 %d／2" % [int(manager.entry().citations.get("0",-1) == 2)+int(manager.entry().citations.get("1",-1) == 2)]
 	return "已釘 %d／3" % manager.entry().pins.size()
 
 func show_page() -> void:
 	drag_card = -1
-	attachment_receipt = null; attachment_target = null
+	attachment_receipt = null; attachment_target = null; attachment_wrong = null
+	attachment_returning = false
 	attachment_held = false; attachment_moved = false
 	drag_ghost = null
 	timeline_cards.clear()
@@ -626,7 +716,11 @@ func show_page() -> void:
 				current_tab(pick,active_tab)
 		if page == "solve" and manager.definition().mode == "testimony" and not manager.entry().complete:
 			button("換一句 %d／3" % (statement+1),func() -> void: statement = (statement+1)%3; selected_document = -1; show_page(),tabs)
-		if manager.entry().complete:
+		if page == "archive":
+			archive_page()
+		elif page == "original":
+			original_page()
+		elif manager.entry().complete:
 			for tab: String in ["封存結論","證據鏈","曾選錯"]:
 				var destination: String = {"封存結論":"evidence","證據鏈":"chain","曾選錯":"history"}[tab]
 				var pick := button(tab,func() -> void: page = destination; history_index = 0; show_page(),tabs)
@@ -644,7 +738,11 @@ func show_page() -> void:
 		if manager.active == "second_help":
 			var replay := row()
 			for choice: int in 3:
-				button(["實際處置","付款回放","單件回放"][choice],func() -> void: manager.street_choice = choice; close(),replay)
+				button(["實際處置","付款回放","單件回放"][choice],func() -> void:
+					manager.street_choice = choice
+					if choice == 1: payment_reviewed.clear()
+					close()
+				,replay)
 	var breathing := TextureRect.new()
 	breathing.name = "SourceContextFill"
 	breathing.texture = load("res://assets/art/content-r2/"+manager.active+".webp") if not manager.active.is_empty() else load("res://assets/art/content-r1/investigation-desk.webp")
@@ -654,6 +752,7 @@ func show_page() -> void:
 	breathing.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	breathing.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(breathing)
+	breathing.visible = not (manager.active == "three_voices" and page == "pinning" or manager.active == "second_help" and manager.street_result().get("choice",0) == 2 and page in ["chain","archive"])
 	if manager.ready_to_solve():
 		var status := Label.new(); status.name = "IllustrationState"
 		status.text = illustration_caption()
@@ -665,6 +764,10 @@ func show_page() -> void:
 		breathing.add_child(status)
 		status.visible = breathing.size.y >= 30 and screen.y >= 400
 		breathing.resized.connect(func() -> void: status.visible = breathing.size.y >= 30 and screen.y >= 400)
+	if page == "original" and original_return == "archive":
+		if manager.active == "second_help" and manager.street_result().get("choice",0) == 1 and payment_reviewed.size() < 2:
+			button("回店核對另一份",func() -> void: page = "archive"; show_page(),null,true)
+		else: button("回到封存證據鏈",func() -> void: page = "chain"; show_page(),null,true)
 	var footer := row()
 	if page != "hub":
 		button("案件清單",open_hub,footer)
@@ -724,16 +827,33 @@ func _solve() -> void:
 				button(("已回看 " if source in reviewed_originals else "展開原件 ")+["甲","乙"][source],func() -> void: open_original(source),review_actions)
 			if side:
 				body = side
-			label(c.action_question,17)
+			label(missing_reviews() if not missing_reviews().is_empty() else c.action_question,17)
 			var last_action: Dictionary = {}
 			for event: Dictionary in manager.entry().history:
 				if event.kind == "action": last_action = event
 			for position: int in c.action_choices.size():
 				var i: int = (position+action_offset)%c.action_choices.size()
-				var choice := button(c.action_choices[i],func() -> void: manager.choose_action(i); show_page())
+				var option := row()
+				var consequence := Label.new(); consequence.name = "ActionConsequence"+str(i)
+				consequence.text = ("待核對\n" if not (0 in reviewed_originals and 1 in reviewed_originals) else "可選擇\n")+["不付／留兩份","付款／待撤回","留乙／缺甲件"][i]
+				consequence.custom_minimum_size.x = 84 if compact else 92
+				consequence.add_theme_font_size_override("font_size",12 if compact else 14)
+				consequence.add_theme_color_override("font_color",Art.CHARCOAL)
+				option.add_child(consequence)
+				if not (0 in reviewed_originals and 1 in reviewed_originals):
+					var lock := preload("res://scripts/ui/document_lock.gd").new(); lock.custom_minimum_size = Vector2(18,44); option.add_child(lock)
+				var choice := button(c.action_choices[i],func() -> void: manager.choose_action(i); show_page(),option)
 				choice.disabled = not (0 in reviewed_originals and 1 in reviewed_originals)
+				if choice.disabled:
+					var dim := StyleBoxFlat.new(); dim.bg_color = Color("dfd8c9"); dim.border_color = Color("88867e"); dim.set_border_width_all(1)
+					choice.add_theme_stylebox_override("disabled",dim)
+					choice.add_theme_color_override("font_disabled_color",Art.CHARCOAL)
+					choice.gui_input.connect(func(event: InputEvent) -> void:
+						if event is InputEventScreenTouch and event.pressed or event is InputEventMouseButton and event.pressed:
+							lock_notice = missing_reviews(); notice = lock_notice; show_page.call_deferred()
+					)
 				wrong_choice(choice,last_action.get("choice",-1) == i and i != int(c.action_answer))
-			feedback_line(14,first_hint("action",last_action.get("feedback","")) if not last_action.is_empty() else "")
+			if missing_reviews().is_empty() or not last_action.is_empty(): feedback_line(14,first_hint("action",last_action.get("feedback","")) if not last_action.is_empty() else "")
 			body = original_body
 		else:
 			if not compact: label(c.reference+"\n"+c.short_question,14,Color("65502c"))
@@ -761,7 +881,7 @@ func _solve() -> void:
 			selected(evidence_button,i == selected_document)
 			evidence_button.add_theme_font_size_override("font_size",13 if compact else 15)
 		if not short_page:
-			label("原件記收件時間，沒有記錄發言；用時間核對各人的『全部』說法。",14)
+			label("原件記收件時間，沒有記錄發言；用時間核對各人的量詞說法。",14)
 			record_strip()
 		var verdicts := row()
 		for i: int in 2:
@@ -965,20 +1085,41 @@ func _pinning() -> void:
 	if short_page: body = controls
 	var picks := row()
 	for i: int in 3:
-		var repair := button(("拔釘 " if i in manager.entry().pins else "判定 ")+["17：50","前後合看","18：10"][i],func() -> void:
+		var repair := button(("拔釘 " if i in manager.entry().pins else "釘回 ")+["17：50","前後合看","18：10"][i]+("\n"+["首筆原件","兩筆合看","末筆原件"][i] if get_viewport().get_visible_rect().size.y >= 400 else ""),func() -> void:
 			pin_index = i
-			if i in manager.entry().pins: manager.unpin_record(i)
-			page = "judgement"; show_page()
+			if i in manager.entry().pins:
+				manager.unpin_record(i); page = "pinning"
+			else: page = "judgement"
+			show_page()
 		,picks)
+		repair.add_theme_font_size_override("font_size",13)
+		for state: String in ["normal","hover","pressed","focus"]:
+			var inset: StyleBox = repair.get_theme_stylebox(state).duplicate()
+			inset.content_margin_left = 4; inset.content_margin_right = 4
+			repair.add_theme_stylebox_override(state,inset)
 		if not manager.pin_error(i).is_empty(): repair.add_theme_color_override("font_color",Art.RED)
+	var has_error := false
+	for i: int in 3: has_error = has_error or not manager.pin_error(i).is_empty()
+	var compare := preload("res://scripts/ui/claim_contrast.gd").new()
+	compare.name = "WrongClaimContrast"
+	compare.custom_minimum_size.y = 48 if short_page else 88 if not compact else 58
+	compare.show_quote = has_error
+	compare.resolved = not has_error
+	for i: int in 3:
+		if not manager.pin_error(i).is_empty(): compare.record_index = i; break
+	body.add_child(compare)
 	var ready: bool = manager.pins_correct()
-	label("三筆判定相符，可以封存。" if ready else "已釘 %d／3；可拔釘重選。" % manager.entry().pins.size(),14)
+	label("三筆判定相符，可以封存。" if ready else "判定不符，不能封存；可拔釘。" if has_error else "已釘 %d／3；可拔釘重選。" % manager.entry().pins.size(),14)
 	for i: int in 3:
 		var error: String = manager.pin_error(i)
 		if not error.is_empty():
-			var ink := label(first_hint("pin",error),14,Art.RED)
+			var ink := label("核對這句原話與時間分界。",14,Art.RED)
 			var marker := StyleBoxFlat.new(); marker.bg_color = Color.TRANSPARENT; marker.border_color = Art.RED; marker.border_width_left = 3; marker.content_margin_left = 6
 			ink.add_theme_stylebox_override("normal",marker)
+			ink.custom_minimum_size.y = 47
+	if not has_error:
+		var repair_hint := label("可逐欄拔釘，其他欄位會保留。",14)
+		repair_hint.custom_minimum_size.y = 47
 	var seal := button("封存三筆判定",func() -> void: manager.seal_records(); show_page(),null,true)
 	seal.disabled = not ready
 	if not compact: label(manager.definition().boundary,14,Color("65502c"))
@@ -1056,6 +1197,7 @@ func _attachment() -> void:
 		diagram.reveal_steps = manager.entry().reveal_steps.duplicate()
 		diagram.time_confirmed = manager.entry().reveal_steps == [3,3,3]
 		diagram.custom_minimum_size.y = 90
+		diagram.visible = not diagram.time_confirmed
 		body.add_child(diagram)
 	var steps: Array = manager.entry().get("reveal_steps",[0,0,0])
 	reveal_count = steps.count(3)
@@ -1064,46 +1206,67 @@ func _attachment() -> void:
 		var mask := TimeMask.new()
 		mask.name = "VisibleTimeMask"
 		mask.panel = self
-		mask.custom_minimum_size.y = 132 if compact else 180
+		mask.custom_minimum_size.y = 150 if compact else 180
 		body.add_child(mask)
 		label("鬆手停住，往回拖可遮回。三張全揭後才開放貼件。",14)
 		var locked := button("貼回收據｜揭時後開放",func() -> void: pass)
 		locked.disabled = true
 		return
-	label("17：42 收據 → 17：55 摘要 → 18：00 輪值",16)
-	if get_viewport().get_visible_rect().size.y >= 400: label("以收據核對輪值起點，拖入原件旁的附件框。",16)
+	if get_viewport().get_visible_rect().size.y >= 400:
+		var opened := TimeMask.new(); opened.name = "OpenedTimeSeals"; opened.panel = self
+		opened.readonly = true
+		opened.custom_minimum_size.y = 88 if compact else 110; body.add_child(opened)
+	if get_viewport().get_visible_rect().size.y >= 400:
+		button("貼回收據",func() -> void: selected_document = 0; notice = ""; show_page(),null,true)
+	attachment_lane = Control.new(); attachment_lane.name = "ReceiptDragLane"; attachment_lane.custom_minimum_size.y = 52; body.add_child(attachment_lane)
 	var desk := row()
-	var receipt := Paper.make({"title":"甲｜車店收據"},["17：42\n"+("已退回原位" if notice.begins_with("位置不對") else "已備妥・按住拖曳" if selected_document == 0 else "點選拿起收據")],-1,[],compact,func(_field: int) -> void: selected_document = 0; notice = ""; show_page())
+	var receipt := Paper.make({"title":"甲｜車店收據"},["17：42\n"+("已退回原位" if notice.begins_with("位置不對") else "已備妥・按住拖曳" if selected_document == 0 else "點選拿起收據")],-1,[],compact,func(_field: int) -> void:
+		if attachment_moved or attachment_returning or manager.entry().complete: return
+		selected_document = 0; notice = ""; show_page()
+	)
 	desk.add_child(receipt)
-	var target := Paper.make({"title":"丙｜輪值資料"},["18：00\n拖到此處"],-1,[],compact,func(_field: int) -> void:
-		notice = "請把甲收據拖進丙件框內。"; show_page()
+	var wrong := Paper.make({"title":"乙｜交接摘要"},["17：55\n放入此處"],-1,[],compact,func(_field: int) -> void:
+		if attachment_moved or attachment_returning or manager.entry().complete: return
+		notice = "選擇附件的引用原件，再拖入框內。"; show_page()
+	)
+	desk.add_child(wrong)
+	var target := Paper.make({"title":"丙｜輪值資料"},["18：00\n放入此處"],-1,[],compact,func(_field: int) -> void:
+		if attachment_moved or attachment_returning or manager.entry().complete: return
+		notice = "回看歸檔註：哪張文件負責收存原件？"; show_page()
 	)
 	desk.add_child(target)
-	attachment_receipt = receipt; attachment_target = target
-	if selected_document == 0:
-		var frame := Panel.new(); frame.name = "AttachmentTarget"; frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var box := StyleBoxFlat.new(); box.bg_color = Color.TRANSPARENT; box.border_color = Art.AMBER; box.set_border_width_all(2)
+	attachment_receipt = receipt; attachment_target = target; attachment_wrong = wrong
+	var drop_feedback := preload("res://scripts/ui/investigation_drop_feedback.gd").new()
+	drop_feedback.name = "DropStateFeedback"; drop_feedback.panel = self
+	surface.add_child(drop_feedback)
+	for destination: Control in [wrong,target]:
+		var frame := Panel.new(); frame.name = "AttachmentTarget" if destination == target else "AttachmentCandidateB"; frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var box := StyleBoxFlat.new(); box.bg_color = Color.TRANSPARENT; box.border_color = Art.KRAFT; box.set_border_width_all(2)
 		frame.add_theme_stylebox_override("panel",box)
-		# Keep the frame outside PanelContainer's child layout: a managed child
-		# would be stretched onto the text content rather than the paper edge.
 		surface.add_child(frame)
 		var fit := func() -> void:
-			if is_instance_valid(frame) and is_instance_valid(target):
-				frame.position = target.get_global_rect().position+Vector2(4,4)
-				frame.size = target.size-Vector2(8,8)
-		target.item_rect_changed.connect(fit)
+			if is_instance_valid(frame) and is_instance_valid(destination):
+				frame.position = destination.get_global_rect().position+Vector2(4,4)
+				frame.size = destination.size-Vector2(8,8)
+		destination.item_rect_changed.connect(fit)
 		fit.call_deferred()
-	for paper: PanelContainer in [receipt,target]:
+	for paper: PanelContainer in [receipt,wrong,target]:
 		var inset: StyleBoxTexture = paper.get_theme_stylebox("panel").duplicate()
-		inset.content_margin_left = 12; inset.content_margin_right = 12
+		inset.content_margin_left = 8; inset.content_margin_right = 8
 		paper.add_theme_stylebox_override("panel",inset)
 		var heading: Label = paper.get_child(0).get_child(0)
-		heading.text = ("甲｜車店收據" if paper == receipt else "丙｜輪值資料")+"\n原件"
+		heading.text = "車店收據\n甲件原件" if paper == receipt else "乙件摘要\n影本引用欄" if paper == wrong else "丙件輪值\n原件附件袋"
 		heading.set_meta("original_text",heading.text)
-		heading.add_theme_font_size_override("font_size",14 if compact else 16)
-		for b: Button in paper.find_children("*","Button",true,false): b.custom_minimum_size.y = 76
-	attachment_lane = Control.new(); attachment_lane.name = "ReceiptDragLane"; attachment_lane.custom_minimum_size.y = 52; body.add_child(attachment_lane)
-	label(notice if not notice.is_empty() else "按住收據拖入附件框，放錯退回。" if selected_document == 0 else "先拿起左邊收據，再拖到右邊。",14)
+		heading.add_theme_font_size_override("font_size",12 if compact else 13)
+		for b: Button in paper.find_children("*","Button",true,false):
+			b.custom_minimum_size.y = 76
+			b.add_theme_font_size_override("font_size",13 if get_viewport().get_visible_rect().size.x < 500 else 17)
+			for state: String in ["normal","hover","pressed","focus"]:
+				var style: StyleBox = b.get_theme_stylebox(state).duplicate()
+				style.content_margin_left = 2; style.content_margin_right = 2
+				b.add_theme_stylebox_override(state,style)
+	label(("乙只引用影本；收據已退回，請核對歸檔註。" if notice.begins_with("位置不對") and get_viewport().get_visible_rect().size.y < 400 else notice) if not notice.is_empty() else "核對歸檔註：引用影本與收存原件有何不同？",14)
+	if notice.begins_with("位置不對") and get_viewport().get_visible_rect().size.y >= 400: label("乙只引用影本；收據原件另有收存位置。",14,Art.RED)
 	label(manager.definition().boundary,14,Color("65502c"))
 
 func _inspect() -> void:
@@ -1163,10 +1326,21 @@ func _inspect() -> void:
 
 func _review_chain() -> void:
 	var c: Dictionary = manager.definition()
+	if manager.active == "second_help" and manager.street_result().get("choice",0) == 1:
+		label("回店核對 %d／2｜撤回結果未知。" % payment_reviewed.size(),14)
+		label("正式封存仍為停付；回放不改紀錄。",14)
+	if archive_focus >= 0:
+		label("回看："+c.documents[archive_focus].title+"｜留存 %d 份" % archive_indices.size(),14)
+		label((["本次留存：乙要求；甲件缺失" if manager.street_result().get("choice",0) == 2 else "甲承諾 → 乙要求","甲收據 → 乙摘要 → 丙輪值","首筆原件 → 合看推論 ← 末筆原件"])[["contradiction","timeline","testimony"].find(c.mode)],14)
 	var original_body := body
 	if c.mode == "contradiction":
-		spread()
-		label("已引用：甲的承諾、乙的要求。",16)
+		if archive_focus >= 0 and archive_indices.size() == 1:
+			var retained: Dictionary = c.documents[archive_indices[0]]
+			body.add_child(Paper.make(retained,[retained.fields[2]],0,[],true,func(_i: int) -> void: pass))
+			label("封存紀錄不變｜本次回放只留乙件。",16)
+		else:
+			spread()
+			label("已引用：甲的承諾、乙的要求。",16)
 	elif c.mode == "timeline":
 		label("你排的順序："+_order_text(manager.entry().order),16)
 		for i: int in 2:
@@ -1180,9 +1354,14 @@ func _review_chain() -> void:
 			body = left; record_strip(true)
 			body = right
 		else: record_strip(true)
-		label("你引用了首筆 17：50 與末筆 18：10。",14)
+		label("首末原件只記收件，未記發言。",14)
 	label(c.boundary,14)
 	body = original_body
+
+func _pin_feedback(text: String) -> String:
+	for paraphrase: String in ["全部","全在前","全在後","前後都有"]:
+		text = text.replace("『"+paraphrase+"』",paraphrase).replace("「"+paraphrase+"」",paraphrase)
+	return text
 
 func _review_history() -> void:
 	var events: Array = manager.entry().get("history",[]).filter(func(e: Dictionary) -> bool: return not e.feedback.is_empty())
@@ -1192,9 +1371,9 @@ func _review_history() -> void:
 		history_index = clampi(history_index,0,events.size()-1)
 		var event: Dictionary = events[history_index]
 		label("曾選錯 %d／%d" % [history_index+1,events.size()],16)
-		var decision: String = manager.definition().action_choices[int(event.choice)] if event.kind == "action" else ["17：50","前後合看","18：10"][int(event.index)]+" → "+["反駁林秀蘭『全在前』","反駁陳奕廷『全在後』","支持吳安琪『前後都有』"][int(event.choice)] if event.kind == "pin" else "文件關係選擇"
+		var decision: String = manager.definition().action_choices[int(event.choice)] if event.kind == "action" else ["17：50","前後合看","18：10"][int(event.index)]+" → "+["反駁林秀蘭六點以前","反駁陳奕廷六點以後","支持吳安琪前後都有"][int(event.choice)] if event.kind == "pin" else "文件關係選擇"
 		label("這次錯選｜你當時的選擇："+decision,16)
-		label(event.feedback,14,Art.RED)
+		label(_pin_feedback(event.feedback) if event.kind == "pin" else event.feedback,14,Art.RED)
 		var navigation := row()
 		button("上一筆",func() -> void: history_index = maxi(0,history_index-1); show_page(),navigation).disabled = history_index == 0
 		button("下一筆",func() -> void: history_index = mini(events.size()-1,history_index+1); show_page(),navigation).disabled = history_index == events.size()-1
@@ -1243,7 +1422,7 @@ func diagnostics() -> Dictionary:
 		var sheet := surface.find_child("CaseSheet",true,false) as Control
 		if sheet:
 			var r := sheet.get_global_rect(); paper_rect = [r.position.x,r.position.y,r.size.x,r.size.y]
-	return {"attachment_source":_bounds(attachment_receipt),"attachment_target":_bounds(attachment_target),"attachment_dragging":attachment_moved and attachment_held,"attachment_notice":notice,"time_mask_rect":mask_rect,"reveal_steps":manager.entry().get("reveal_steps",[]),"paper_rect":paper_rect,"revealed_cards":reveal_count,"ghost_text":drag_ghost.text if is_instance_valid(drag_ghost) else "","slot_order":slot_buttons.map(func(b: Button) -> int: return int(b.get_meta("card_index",-1)) if is_instance_valid(b) else -1),"ghost_rect":ghost,"pin_choices":manager.entry().get("pin_choices",{}).duplicate(),"visible":is_instance_valid(surface),"page":page,"document":document,"statement":statement,"buttons":buttons,"labels":labels,"art":art_path,"art_rect":art_rect,"drop_zone":drop,"dragging":drag_moved and drag_card >= 0,"marked_field":marked_field,"preview_slot":rail.preview if is_instance_valid(rail) and not rail.record_mode else -1}
+	return {"attachment_wrong":_bounds(attachment_wrong),"attachment_returning":attachment_returning,"archive_focus":archive_focus,"attachment_hover":attachment_hover,"archive_indices":archive_indices,"missing_reviews":missing_reviews(),"attachment_source":_bounds(attachment_receipt),"attachment_target":_bounds(attachment_target),"attachment_dragging":attachment_moved and attachment_held,"attachment_notice":notice,"time_mask_rect":mask_rect,"reveal_steps":manager.entry().get("reveal_steps",[]),"paper_rect":paper_rect,"revealed_cards":reveal_count,"ghost_text":drag_ghost.text if is_instance_valid(drag_ghost) else "","slot_order":slot_buttons.map(func(b: Button) -> int: return int(b.get_meta("card_index",-1)) if is_instance_valid(b) else -1),"ghost_rect":ghost,"pin_choices":manager.entry().get("pin_choices",{}).duplicate(),"visible":is_instance_valid(surface),"page":page,"document":document,"statement":statement,"buttons":buttons,"labels":labels,"art":art_path,"art_rect":art_rect,"drop_zone":drop,"dragging":drag_moved and drag_card >= 0,"marked_field":marked_field,"preview_slot":rail.preview if is_instance_valid(rail) and not rail.record_mode else -1}
 
 func _bounds(control: Control) -> Array:
 	if not is_instance_valid(control): return []

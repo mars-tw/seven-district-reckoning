@@ -1,5 +1,7 @@
 # Credits and licenses
 
+Content R16 archive board: original art generated with `image_gen.imagegen`, offered under MIT by Seven District contributors. Source and runtime processing are recorded in `docs/content/r16/art-manifest.json`.
+
 R8 / Alpha 0.12.0 adds three original generated masters: clean archival paper, a dusk sky environment, and a wooden stamp applicator, directed with `image_gen.imagegen` on 2026-10-18. The actual model slug is not exposed and is recorded as null. Released under CC BY 4.0 to the extent applicable; [masters, alpha processing and hashes](assets/art/r8/manifest.json), [exact prompts](assets/art/r8/generation-prompts.json). The sky is mapped onto the actual 3D environment; it contains no buildings or substitute gameplay. The applicator preserves the generated transparent alpha. Existing R7 characters, turnaround sheet, portraits, title logo, app-icon proposal and icons retain their original licenses and sources.
 
 The R8 garage canopy, rounded gutters, drainpipe, utility cables, gooseneck lamps, treaded tires, shaped planter, curved leaves and oil bottles are original project geometry, CC0-1.0, authored in Blender 5.2 background mode. [Editable source](assets/source/blender/r8/garage-life.blend), [rebuild tool](tools/blender/build_art_r8.py), [model manifest](assets/art/r8/models.json). No third-party character mesh or animation was replaced in this round; all previous credits below remain applicable.

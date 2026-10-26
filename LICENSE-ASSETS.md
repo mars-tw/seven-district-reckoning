@@ -1,5 +1,7 @@
 # Asset license boundaries
 
+Content R16's original generated archive-board source and runtime texture in `assets/art/content-r16/` and `godot/assets/art/content-r16/` are offered under MIT. Tool, prompt and processing provenance are recorded in `docs/content/r16/art-manifest.json`.
+
 The MIT license in LICENSE covers the project's original software and documentation. It does not relicense third-party media.
 
 - Kenney base meshes and their derived alpha assets retain CC0 1.0. Original added character details, textures, rig animations, tool meshes, and icon are offered under CC0 1.0.

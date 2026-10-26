@@ -28,7 +28,7 @@ func reset() -> void:
 func remember(kind: String, index: int, choice: int, message: String = "") -> void:
 	if not message.is_empty():
 		var prior: Array = entry().history.filter(func(e: Dictionary) -> bool: return e.kind == kind and not e.feedback.is_empty())
-		if prior.is_empty(): message = {"action":"甲乙收費條件仍有衝突，回看黃標及備註。","relation":"引用方向讀反，回看『附件：』與『接班依據：』。","pin":"時間與『全部』的說法對不上，回看分界兩側。"}.get(kind,message)
+		if prior.is_empty(): message = {"action":"甲乙收費條件仍有衝突，回看黃標及備註。","relation":"引用方向讀反，回看『附件：』與『接班依據：』。","pin":"時間與量詞的說法對不上，回看分界兩側。"}.get(kind,message)
 	if choice < 0: return
 	entry().history.append({"kind":kind,"index":index,"choice":choice,"feedback":message})
 	if entry().history.size() > 128: entry().history.pop_front()
@@ -36,8 +36,8 @@ func remember(kind: String, index: int, choice: int, message: String = "") -> vo
 func pin_error(index: int) -> String:
 	if not index in entry().pins or entry().pin_choices.get(str(index),-1) == [1,2,0][index]: return ""
 	var attempts: int = entry().history.filter(func(e: Dictionary) -> bool: return e.kind == "pin" and e.index == index and not e.feedback.is_empty()).size()
-	if attempts <= 1: return "先看這筆在 18：00 哪一側，再核對『全部』。"
-	return ["再看陳奕廷的原話：他說的『全部』能容納這筆嗎？","再看吳安琪的原話：單側資料足夠嗎？","再看林秀蘭的原話：她說的『全部』能容納這筆嗎？"][index]
+	if attempts <= 1: return "先看這筆在 18：00 哪一側，再核對量詞。"
+	return ["再看陳奕廷的原話：原話「都在六點以後」能容納這筆嗎？","再看吳安琪的原話：單側資料足夠嗎？","再看林秀蘭的原話：原話「全在傍晚六點以前」能容納這筆嗎？"][index]
 
 func support_missing() -> String:
 	if entry().support_refs == [0]: return "已引用 17：50，只有分界前；還缺末筆 18：10。"
@@ -57,7 +57,7 @@ func street_result() -> Dictionary:
 			if event.kind == "action": action = int(event.choice)
 		if entry().complete and street_choice >= 0: action = street_choice
 		if action < 0: return {}
-		return {"place":"美晴車店","heading":"封存後行動回放" if entry().complete and street_choice > 0 else "美晴的處置｜已封存" if entry().complete else "美晴的處置｜尚待修正", "payment":"已照乙付款（待撤回）" if action == 1 else "已暫停付款", "count":1 if action == 2 else 2,"papers":["乙"] if action == 2 else ["甲","乙"],"line":["美晴：兩份都留著，先不付。","美晴：付了，兩句卻仍對不上。","美晴：只剩乙件，甲的承諾無從比對。 "][action],"replay":entry().complete and street_choice > 0,"choice":action}
+		return {"place":"美晴車店","heading":"封存後行動回放" if entry().complete and street_choice > 0 else "美晴的處置｜已封存" if entry().complete else "美晴的處置｜尚待修正", "payment":"已照乙付款（待撤回）" if action == 1 else "已暫停付款，缺甲待補" if action == 2 else "已暫停付款", "count":1 if action == 2 else 2,"papers":["乙"] if action == 2 else ["甲","乙"],"line":["美晴：先停付，留下甲乙問清楚。\n今天不用再墊錢。","美晴：錢已付出，先留下兩件。\n回店核對能否撤回。","美晴：已停付，甲件卻沒留下。\n回去補原件，再請對方解釋。"][action],"replay":entry().complete and street_choice > 0,"choice":action}
 	if not entry().complete: return {}
 	if active == "before_night": return {"place":"美晴車店","heading":"收據已貼回｜已封存","payment":"晚班猜測已撤回","count":3,"papers":["甲","乙","丙"],"line":"美晴：17：42 已開立，不能再說一定是晚班。","replay":false}
 	return {"place":"橘盒取件站","heading":"街坊已核對｜已封存","payment":"前後紀錄都已保留","count":2,"papers":["首筆","末筆"],"line":"吳安琪：六點前後都有，先照紀錄更正說法。","replay":false}
@@ -309,7 +309,7 @@ func time_cards() -> Array:
 func pair(statement: int, document: int, verdict: int) -> bool:
 	if not ready_to_solve() or definition().mode != "testimony" or entry().complete or statement < 0 or statement >= 3 or document < 0 or document >= 3 or verdict < 0 or verdict > 1: return false
 	if not _correct_pair(definition(),statement,document,verdict):
-		feedback = "這份文件還不能支持這個判斷。核對時間與『全部』兩字，可直接重配，不扣分。"
+		feedback = "這份文件還不能支持這個判斷。核對時間與量詞範圍，可直接重配，不扣分。"
 		return false
 	entry().pairs[str(statement)] = [document,verdict]
 	feedback = "此句已核對。繼續交叉比對另外兩句。"

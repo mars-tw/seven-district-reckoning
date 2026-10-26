@@ -1,7 +1,7 @@
 extends RefCounted
 ## Real typeset document surface; hit targets are the ink lines on the paper.
 const Art = preload("res://scripts/ui/art_theme.gd")
-const PHRASES = "第二次收費|自動保存|同案補充通知|同案|已退回原位|展開原件|已回看|費用疑問|三個工作天|車店收據|輪值資料|交接摘要|反查依據|工作天|原件影本|前後合看|玩家推論|甲先發|乙後補|林秀蘭|陳奕廷|吳安琪|預付費|代辦費|點此貼入|已拿起|右側|摘要|原件|首筆|末筆|犯罪"
+const PHRASES = "受理|收存原件|引用影本|附件袋|第二次收費|自動保存|同案補充通知|同案|已退回原位|展開原件|已回看|費用疑問|三個工作天|車店收據|輪值資料|交接摘要|反查依據|工作天|原件影本|前後合看|玩家推論|甲先發|乙後補|林秀蘭|陳奕廷|吳安琪|預付費|代辦費|點此貼入|已拿起|右側|摘要|原件|首筆|末筆|犯罪"
 
 static func wrap_ink(value) -> void:
 	# Web's fallback text server may ignore CJK punctuation rules. Insert measured
@@ -30,7 +30,7 @@ static func wrap_ink(value) -> void:
 			lines.append(line); line = token
 		else: line += token
 	lines.append(line)
-	var lone := RegEx.new(); lone.compile("^[\\p{Han}][。，：；？！、」』）]?$" )
+	var lone := RegEx.new(); lone.compile("^([\\p{Han}][。，：；？！、」』）]?|原件|甲｜|乙｜|丙｜)$" )
 	for i: int in range(1,lines.size()):
 		if lone.search(lines[i]) and lines[i-1].length() > 3:
 			var before := lines[i-1]
@@ -58,6 +58,7 @@ static func make(doc: Dictionary, fields: Array, selected: int, viewed: Array, c
 	paper.add_child(ink)
 	var heading := Label.new()
 	heading.text = doc.title+"｜原件"
+	if doc.title in ["甲 車店收據","乙 交接摘要","丙 輪值資料"]: heading.text = doc.title.get_slice(" ",1)+"\n"+doc.title.get_slice(" ",0)+"件原件"
 	heading.set_meta("original_text",heading.text)
 	heading.add_theme_font_size_override("font_size",15 if compact else 20)
 	heading.add_theme_color_override("font_color",Art.CHARCOAL)

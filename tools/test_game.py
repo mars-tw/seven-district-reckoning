@@ -55,6 +55,11 @@ SUITES = [
     ("content_r13.gd", "CONTENT_R13_CHECKS="),
     ("content_r14.gd", "CONTENT_R14_CHECKS="),
     ("content_r15.gd", "CONTENT_R15_CHECKS="),
+    ("content_r16.gd", "CONTENT_R16_CHECKS="),
+    ("content_r17.gd", "CONTENT_R17_CHECKS="),
+    ("content_r18.gd", "CONTENT_R18_CHECKS="),
+    ("content_r19.gd", "CONTENT_R19_CHECKS="),
+    ("content_r20.gd", "CONTENT_R20_CHECKS="),
 ]
 JS_SUITES = [("device_web.mjs", "DEVICE_WEB_CHECKS=")]
 JS_SUPPORT = ["prepare_web_assets.mjs", "verify_web.mjs"]
