@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Separate, paginated dossier. No scroll and no keyboard-only controls.
 const Art = preload("res://scripts/ui/art_theme.gd")
+const Desk = preload("res://scripts/ui/case_desk.gd")
 var manager: RefCounted
 var hud: CanvasLayer
 var surface: Control
@@ -87,7 +88,7 @@ func open_original(index: int) -> void:
 func original_page() -> void:
 	var doc: Dictionary = manager.definition().documents[document]
 	label("完整原件｜"+doc.title,18)
-	if original_return == "archive" and manager.street_result().get("replay",false): label("分支回放｜不改封存紀錄",14,Art.RED)
+	if original_return == "archive" and manager.street_result().get("replay",false): label("換個選法看看｜結案紀錄不會動",14,Art.RED)
 	var original_body := body
 	var side: VBoxContainer
 	if get_viewport().get_visible_rect().size.y < 400:
@@ -116,7 +117,7 @@ func open_archive(indices: Array) -> void:
 
 func archive_page() -> void:
 	label("公告欄原件回訪｜留存 %d 份" % archive_indices.size(),19)
-	if manager.street_result().get("replay",false): label("分支回放｜不改封存紀錄",14,Art.RED)
+	if manager.street_result().get("replay",false): label("換個選法看看｜結案紀錄不會動",14,Art.RED)
 	if manager.active == "second_help" and manager.street_result().get("choice",0) == 1:
 		label("回店核對｜已展開 %d／2；撤回結果未知。" % payment_reviewed.size(),14)
 	label("選紙件回看，收起後可重開證據鏈。",14)
@@ -414,13 +415,10 @@ func selected(b: Button, value: bool) -> void:
 
 func current_tab(b: Button, value: bool) -> void:
 	b.set_meta("current_tab",value)
-	if not value: return
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(Art.PAPER,.2)
-	style.border_color = Art.CHARCOAL
-	style.border_width_bottom = 3
-	for key: String in ["normal","hover","pressed","focus"]: b.add_theme_stylebox_override(key,style)
-	for key: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]: b.add_theme_color_override(key,Art.CHARCOAL)
+	for key: String in ["normal","hover","pressed","focus"]:
+		b.add_theme_stylebox_override(key,Desk.tape(true,3) if value else Art.slip(key == "pressed",Vector2(3,3)))
+	for key: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		b.add_theme_color_override(key,Desk.VERMILION if value else Desk.INK)
 
 func wrong_choice(b: Button, value: bool) -> void:
 	b.set_meta("wrong_choice",value)
@@ -454,11 +452,49 @@ func feedback_line(size_value: int = 14, explicit_error: String = "") -> void:
 			var marker := StyleBoxFlat.new(); marker.bg_color = Color.TRANSPARENT; marker.border_color = Art.RED; marker.border_width_left = 3; marker.content_margin_left = 6
 			ink.add_theme_stylebox_override("normal",marker)
 
-func banner(case_id: String = "") -> void:
+## 清單每一列就是一份卷宗。照片跟著整列一起按，不用再找第二個入口。
+func _case_file(c: Dictionary, screen: Vector2) -> void:
+	var saved: Dictionary = manager.records[c.id]
+	var count := "%d／%d" % [saved.collected.size(), c.documents.size()]
+	var status := "已封存・" + str(c.result) if saved.complete else "已留存 " + count if saved.collected.size() else "待查證"
+	var tab := button(str(c.title) + "\n" + status, open_case.bind(c.id))
+	tab.name = "Case_" + str(c.id)
+	tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab.add_theme_font_size_override("font_size",14 if compact else 20)
+	var wide := clampf(screen.x * 0.26,78,224)
+	for key: String in ["normal","hover","pressed","focus"]:
+		var slip := Art.slip(key == "pressed",Vector2(8,5))
+		slip.content_margin_left = wide + 18.0
+		tab.add_theme_stylebox_override(key,slip)
+	for key: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		tab.add_theme_color_override(key,Desk.VERMILION if saved.complete else Desk.INK)
+	var photo := TextureRect.new()
+	photo.name = "CaseEvidenceArt"
+	photo.texture = Art.held("res://assets/art/content-r2/%s.webp" % c.id)
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tab.add_child(photo)
+	photo.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	photo.offset_top = 5
+	photo.offset_bottom = -5
+	photo.offset_left = 6
+	photo.offset_right = wide + 6
+	var pin := TextureRect.new()
+	pin.texture = Art.ui("pin_red" if saved.complete else "pin_amber")
+	pin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	photo.add_child(pin)
+	pin.position = Vector2(4,0)
+	pin.size = Vector2.ONE * (18 if compact else 26)
+
+func banner(case_id: String) -> void:
 	if compact: return
 	var art := TextureRect.new()
 	art.name = "CaseEvidenceArt"
-	art.texture = load("res://assets/art/content-r2/"+case_id+".webp") if not case_id.is_empty() else load("res://assets/art/content-r1/investigation-desk.webp")
+	art.texture = Art.held("res://assets/art/content-r2/%s.webp" % case_id)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.clip_contents = true
@@ -559,10 +595,10 @@ class AttachedReceipt extends Control:
 	func _draw() -> void:
 		var left := Vector2(size.x/6.0,5)
 		var right := Vector2(size.x*5.0/6.0,5)
-		draw_line(left,right,Art.KRAFT,1.5,true)
-		draw_line(left,left+Vector2(0,7),Art.KRAFT,1.5,true)
-		draw_line(right,right+Vector2(0,7),Art.KRAFT,1.5,true)
-		draw_string(get_theme_default_font(),Vector2(4,28),"歸檔：甲原件 → 丙附件袋",HORIZONTAL_ALIGNMENT_CENTER,size.x-8,14,Art.CHARCOAL)
+		Art.ink(self,left,right,Art.KRAFT,1.5)
+		Art.ink(self,left,left+Vector2(0,7),Art.KRAFT,1.5)
+		Art.ink(self,right,right+Vector2(0,7),Art.KRAFT,1.5)
+		draw_string(get_theme_default_font(),Vector2(4,28),tr("歸檔：甲原件 → 丙附件袋"),HORIZONTAL_ALIGNMENT_CENTER,size.x-8,14,Art.CHARCOAL)
 
 func sealed_results() -> void:
 	var c: Dictionary = manager.definition()
@@ -632,7 +668,7 @@ func illustration_caption() -> String:
 		var times := PackedStringArray()
 		for i: int in 3: times.append(["17：42","17：55","18：00"][i] if manager.entry().complete or manager.entry().reveal_steps[i] == 3 else "待揭")
 		return " → ".join(times)
-	if manager.active == "second_help" and manager.street_result().get("replay",false): return "分支回放｜封存紀錄不變"
+	if manager.active == "second_help" and manager.street_result().get("replay",false): return "換個選法看看｜結案紀錄不會動"
 	if manager.entry().complete: return "封存｜原件已歸位"
 	if manager.active == "second_help": return "收費句黃標 %d／2" % [int(manager.entry().citations.get("0",-1) == 2)+int(manager.entry().citations.get("1",-1) == 2)]
 	return "已釘 %d／3" % manager.entry().pins.size()
@@ -669,6 +705,7 @@ func show_page() -> void:
 	back.color = Art.CHARCOAL
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	surface.add_child(back)
+	Desk.lay_out(back)
 	var center: Container = MarginContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.add_theme_constant_override("margin_top",8 if screen.y >= 400 else 0)
@@ -689,19 +726,21 @@ func show_page() -> void:
 		paper.content_margin_bottom = 0
 	sheet.add_theme_stylebox_override("panel",paper)
 	center.add_child(sheet)
+	Desk.bind_sheet(sheet)
 	var margin := MarginContainer.new()
 	sheet.add_child(margin)
 	for side: String in ["left","right","top","bottom"]:
 		margin.add_theme_constant_override("margin_"+side,0 if compact and side in ["top","bottom"] else 4 if screen.y < 400 else 8 if compact else 14)
 	body = VBoxContainer.new()
-	body.add_theme_constant_override("separation",0 if compact else 4)
+	body.add_theme_constant_override("separation",(4 if compact else 9) if page == "hub" else 0 if compact else 4)
 	margin.add_child(body)
-	if page == "hub" or screen.y >= 400: label("街坊查證簿" if page == "hub" else manager.definition().title,24)
+	if page == "hub" or screen.y >= 400:
+		var title := label("街坊查證簿" if page == "hub" else manager.definition().title,24)
+		Desk.title(title)
 	if page == "hub":
-		banner()
 		label("走訪取證，再回案卷比對。進度會自動保存。",16)
 		for c: Dictionary in manager.definitions:
-			button(("已封存・"+c.result+"｜" if manager.records[c.id].complete else "待查證｜")+c.title,open_case.bind(c.id))
+			_case_file(c,screen)
 		label("人物、機構與案件均為虛構。只核對證據，不猜誰有罪。",14)
 	else:
 		var tabs := row()
@@ -733,7 +772,7 @@ func show_page() -> void:
 		elif page == "judgement": _judgement()
 		elif page == "relations": _relations()
 		else: _solve()
-	if manager.entry().get("complete",false) and screen.y >= 700:
+	if page != "hub" and manager.entry().get("complete",false) and screen.y >= 700:
 		label("案卷物件｜原件已留存，街區可回看處置。",14)
 		if manager.active == "second_help":
 			var replay := row()
@@ -743,23 +782,25 @@ func show_page() -> void:
 					if choice == 1: payment_reviewed.clear()
 					close()
 				,replay)
-	var breathing := TextureRect.new()
-	breathing.name = "SourceContextFill"
-	breathing.texture = load("res://assets/art/content-r2/"+manager.active+".webp") if not manager.active.is_empty() else load("res://assets/art/content-r1/investigation-desk.webp")
-	breathing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	breathing.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	breathing.clip_contents = true
-	breathing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	breathing.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(breathing)
-	breathing.visible = not (manager.active == "three_voices" and page == "pinning" or manager.active == "second_help" and manager.street_result().get("choice",0) == 2 and page in ["chain","archive"])
-	if manager.ready_to_solve():
+	# 只攤一張原件。平板有頁首照片就把餘白讓給它，避免上下出現同一張圖。
+	var breathing := body.get_node_or_null("CaseEvidenceArt") as TextureRect
+	if page != "hub" and not breathing:
+		breathing = TextureRect.new()
+		breathing.name = "SourceContextFill"
+		breathing.texture = Art.held("res://assets/art/content-r2/%s.webp" % manager.active)
+		breathing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		breathing.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		breathing.clip_contents = true
+		breathing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_child(breathing)
+		breathing.visible = not (manager.active == "three_voices" and page == "pinning" or manager.active == "second_help" and manager.street_result().get("choice",0) == 2 and page in ["chain","archive"])
+	if breathing: breathing.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if breathing and manager.ready_to_solve():
 		var status := Label.new(); status.name = "IllustrationState"
 		status.text = illustration_caption()
 		status.add_theme_color_override("font_color",Art.CHARCOAL)
 		status.add_theme_font_size_override("font_size",16)
-		var tag := StyleBoxFlat.new(); tag.bg_color = Art.AMBER if manager.active == "second_help" and not manager.entry().complete else Art.PAPER
-		tag.content_margin_left = 8; tag.content_margin_right = 8; tag.content_margin_top = 4; tag.content_margin_bottom = 4
+		var tag := Art.slip(manager.active == "second_help" and not manager.entry().complete,Vector2(8,4))
 		status.add_theme_stylebox_override("normal",tag); status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		breathing.add_child(status)
 		status.visible = breathing.size.y >= 30 and screen.y >= 400
@@ -772,7 +813,7 @@ func show_page() -> void:
 	if page != "hub":
 		button("案件清單",open_hub,footer)
 	else:
-		button("取消街區導引",func() -> void: manager.suspend(); close(),footer)
+		button("先不查這件",func() -> void: manager.suspend(); close(),footer)
 	button("返回街區",close,footer,not manager.entry().get("complete",false))
 	hud._refresh_mission()
 
@@ -799,7 +840,7 @@ func _evidence() -> void:
 	if manager.pending() >= 0:
 		if not fieldnote:
 			label("下一站："+c.documents[manager.pending()].place,16)
-			button("收起案卷，跟隨街區導引",close,null,true)
+			button("收起案卷，去找下一份",close,null,true)
 	elif not short_page:
 		button("證物已齊，開始推論",func() -> void: page = "solve"; show_page(),null,true)
 
@@ -874,7 +915,7 @@ func _solve() -> void:
 			side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			split.add_child(side)
 			body = left
-		label("步驟 1／3｜"+c.statements[statement]+(" ✓" if manager.entry().pairs.has(str(statement)) else ""),19)
+		label("步驟 1／3｜"+c.statements[statement]+("（連好了）" if manager.entry().pairs.has(str(statement)) else ""),19)
 		var picks := row()
 		for i: int in 3:
 			var evidence_button := button(["首筆 林秀蘭\n17：50","末筆 陳奕廷\n18：10","索引 吳安琪"][i],func() -> void: selected_document = i; show_page(),picks)
@@ -1167,7 +1208,7 @@ func _judgement() -> void:
 	for i: int in 3:
 		var decision := button(["林秀蘭：\n兩筆全在前","陳奕廷：\n兩筆全在後","吳安琪：\n前後都有"][i],func() -> void: manager.choose_pin(pin_index,i); show_page(),choices)
 		if not short_page:
-			decision.text = ["林秀蘭｜七號簿上那兩筆，全在傍晚六點以前。","陳奕廷｜我記得七號簿那兩筆都在六點以後。","吳安琪｜同一本簿，有六點以前，也有六點以後。"][i]
+			decision.text = ["林秀蘭｜七號簿那兩筆喔，全在傍晚六點以前啦。","陳奕廷｜我記得七號簿那兩筆，都在六點以後欸。","吳安琪｜同一本簿子，有六點以前的，也有六點以後的。"][i]
 			decision.set_meta("original_text",decision.text)
 			decision.add_theme_font_size_override("font_size",13 if compact else 16)
 		selected(decision,manager.entry().pin_choices.get(str(pin_index),-1) == i)

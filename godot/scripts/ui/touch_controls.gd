@@ -10,10 +10,9 @@ signal jobs_requested
 class JoystickVisual extends Control:
 	var vector := Vector2.ZERO
 	func _draw() -> void:
-		var radius := size.x * .5
-		draw_circle(size * .5, radius - 2, Color(0.08,.18,.20,.55))
-		draw_arc(size * .5, radius - 2, 0, TAU, 48, Color(.80,.90,.86,.65), 2)
-		draw_circle(size * .5 + vector * radius * .58, radius * .32, Color(.94,.51,.30,.80))
+		var art := preload("res://scripts/ui/art_theme.gd")
+		art.mark(self, "stick_base", size * .5, size.x)
+		art.mark(self, "stick_knob", size * .5 + vector * size.x * .29, size.x * .42)
 
 var enabled := false
 var controls: Control
@@ -25,6 +24,8 @@ var too_small := false
 var profile := "desktop"
 var settings: Dictionary = {}
 var safe_insets := Vector4.ZERO # left, top, right, bottom, in UI coordinates.
+## 橫拿手機時側邊瀏海的寬度，右下動作鈕要讓開。
+var side_cutout := 0.0
 var joystick: JoystickVisual
 var joystick_zone := Rect2()
 var joystick_index := -1
@@ -51,8 +52,8 @@ func _ready() -> void:
 	left.columns = 3
 	controls.add_child(left)
 	panels.append(left)
-	_action_button(left,"跑","sprint"); _action_button(left,"↑","move_forward"); _spacer(left)
-	_action_button(left,"←","move_left"); _action_button(left,"↓","move_back"); _action_button(left,"→","move_right")
+	_action_button(left,"跑","sprint"); _action_button(left,"前","move_forward"); _spacer(left)
+	_action_button(left,"左","move_left"); _action_button(left,"後","move_back"); _action_button(left,"右","move_right")
 	var right := GridContainer.new()
 	right.columns = 3
 	controls.add_child(right)
@@ -63,9 +64,9 @@ func _ready() -> void:
 	top.columns = 6
 	controls.add_child(top)
 	panels.append(top)
-	_command_button(top,"視角←",func() -> void: camera_step.emit(-.25))
-	_command_button(top,"視角→",func() -> void: camera_step.emit(.25))
-	_command_button(top,"委託",func() -> void: phone_requested.emit())
+	_command_button(top,"視角左",func() -> void: camera_step.emit(-.25))
+	_command_button(top,"視角右",func() -> void: camera_step.emit(.25))
+	_command_button(top,"委託簿",func() -> void: phone_requested.emit())
 	_command_button(top,"地圖",func() -> void: map_requested.emit())
 	_command_button(top,"配送",func() -> void: jobs_requested.emit())
 	_command_button(top,"暫停",func() -> void: pause_requested.emit())
@@ -73,7 +74,7 @@ func _ready() -> void:
 	joystick.name = "FloatingJoystick"
 	joystick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls.add_child(joystick)
-	_floating_sprint = _button(controls,"連跑")
+	_floating_sprint = _button(controls,"跑")
 	_floating_sprint.name = "SprintToggle"
 	_command_buttons[_floating_sprint] = _toggle_sprint
 	_floating_sprint.pressed.connect(_toggle_sprint)
@@ -247,7 +248,7 @@ func _update_joystick(position_value: Vector2) -> void:
 func _toggle_sprint() -> void:
 	if not bool(settings.get("sprint_toggle",true)): return
 	sprint_toggle = not sprint_toggle
-	_floating_sprint.text = "停跑" if sprint_toggle else "連跑"
+	_floating_sprint.text = "停" if sprint_toggle else "跑"
 	if sprint_toggle: _press_action("sprint","toggle")
 	else: _release_owner("toggle")
 
@@ -284,7 +285,7 @@ func set_profile(value: Variant) -> void:
 		if bool(settings.get("sprint_toggle",true)):
 			_action_buttons.erase(_floating_sprint)
 			_command_buttons[_floating_sprint] = _toggle_sprint
-			_floating_sprint.text = "連跑"
+			_floating_sprint.text = "跑"
 		else:
 			_command_buttons.erase(_floating_sprint)
 			_action_buttons[_floating_sprint] = "sprint"
@@ -305,7 +306,7 @@ func release_all() -> void:
 	joystick_index = -1
 	joystick_vector = Vector2.ZERO
 	sprint_toggle = false
-	if _floating_sprint: _floating_sprint.text = "連跑" if bool(settings.get("sprint_toggle",true)) else "跑"
+	if _floating_sprint: _floating_sprint.text = "跑" if bool(settings.get("sprint_toggle",true)) else "跑"
 	if joystick:
 		joystick.vector = Vector2.ZERO
 		joystick.queue_redraw()

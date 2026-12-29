@@ -146,7 +146,7 @@ func _apply_node(node: Node, settings: Dictionary, protected_actor: bool) -> voi
 		if not geometry.has_meta("device_original_range"): geometry.set_meta("device_original_range", geometry.visibility_range_end)
 		var original := float(geometry.get_meta("device_original_range"))
 		var bounds := geometry.get_aabb()
-		var world_size := bounds.size * geometry.global_transform.basis.get_scale().abs()
+		var world_size := bounds.size * (geometry.global_transform if geometry.is_inside_tree() else geometry.transform).basis.get_scale().abs()
 		# Large ground surfaces stay present; their center is not a useful culling
 		# distance. Buildings use the skyline budget, small street props use detail.
 		var kind := str(node.get_meta("device_geometry_kind",""))

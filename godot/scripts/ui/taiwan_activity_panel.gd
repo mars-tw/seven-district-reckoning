@@ -1,5 +1,6 @@
 extends RefCounted
 ## Actual buttons and keyboard events. Scores are calculated only by the manager.
+const Art = preload("res://scripts/ui/art_theme.gd")
 var hud: CanvasLayer
 var manager: Node
 var callbacks: Dictionary = {}
@@ -17,13 +18,10 @@ class RhythmGauge extends Control:
 	var tolerance: float = .15
 	func _draw() -> void:
 		var y: float = size.y*.5-12
-		draw_style_box(_background(),Rect2(0,y,size.x,24))
-		draw_rect(Rect2(maxf(0,target-tolerance)*size.x,y,2*tolerance*size.x,24),Color("c19d52"))
-		draw_line(Vector2(phase*size.x,y-10),Vector2(phase*size.x,y+34),Color("dbeee7"),4)
-	func _background() -> StyleBoxFlat:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color("203b44")
-		return box
+		# 鐵槽、要對準的那一段、跑來跑去的圖釘。
+		draw_style_box(Art.plate("dark"),Rect2(0,y-4,size.x,32))
+		draw_style_box(Art.plate("hot"),Rect2(maxf(0,target-tolerance)*size.x,y-4,2*tolerance*size.x,32))
+		Art.mark(self,"pin_red",Vector2(phase*size.x,y-6),44)
 
 class ActivityKeys extends Control:
 	var owner_panel: RefCounted

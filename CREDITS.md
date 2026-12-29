@@ -72,3 +72,13 @@ The original Noto Sans TC font was retrieved from the upstream repository at com
 ## Content R14
 
 The original paper-seal material in `godot/assets/art/content-r14/` was directed by Seven District contributors with `image_gen.imagegen`. The lossless source is retained in `assets/art/content-r14/`; the runtime WebP is resized for the existing package budget. This new original material is offered under MIT. Actual tool, exact prompt, processing, dimensions and SHA-256 are recorded in `docs/content/r14/art-manifest.json`; the tool did not expose a model slug. Existing paper illustrations, character meshes, rigs, fonts and third-party assets retain their individual credits and licenses.
+
+## Mobile assets
+
+The project contributors made the case files, hand-painted street materials, character portraits, interfaces, prop and vehicle adaptations, traffic layouts, character rigs, shop scenes and night panorama. Existing illustration licenses continue to apply. Some of the original painted textures, character concepts and case illustrations were created with generative tools and edited for this project. Third-party materials retain their individual licenses. The mobile distribution omits the soundtrack.
+
+- The original and adapted character bodies use the CC0 MakeHuman Community / MPFB base meshes, with custom hair, clothing and rigging. Additional motions are retargeted from Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0.
+- Street vendors and the cast use original work based on existing CC0 geometry. The market cat is adapted from [Grab3D Cute Cat](https://grab3d.com/models/animals/cute-cat/) and the bus from [tevy Low-Floor City Bus](https://tevy.dev/models/city-bus). Both base models are CC0. The bicycle credit and required CC BY 3.0 attribution above remain in force.
+- The action, interface, rain, tire and vehicle effects in godot/assets/audio/sfx are edited from CC0 [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds), [BigSoundBank](https://bigsoundbank.com/) recordings by Joseph SARDIN including [Truck Horn 2721](https://bigsoundbank.com/s2721.html), and original effects.
+- Noto Sans CJK TC Medium and the renamed Seven District Sans TC game font are by Adobe and contributors under [SIL OFL 1.1](godot/assets/fonts/OFL.txt). Copyright 2014–2021 Adobe.
+- The existing [asset license notices](LICENSE-ASSETS.md) apply to the retained assets. Original mobile artwork and textures are included with this game by its contributors. Publication does not grant separate rights to resell artwork or override any existing license.

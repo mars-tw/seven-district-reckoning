@@ -572,7 +572,7 @@
     {
       "id": "ma_yi_soup",
       "title": "麻芛湯",
-      "flavor": "遊戲配方採黃麻嫩葉、地瓜與米湯。",
+      "flavor": "黃麻嫩葉、地瓜跟米湯一起煮，喝起來滑滑的。",
       "handling": "upright",
       "fictional_recipe": true
     },
@@ -806,7 +806,7 @@
     },
     {
       "id": "lantern_cards",
-      "title": "原創燈會導引卡",
+      "title": "燈會導引卡",
       "kind": "document",
       "handling": "dry"
     },
@@ -863,9 +863,9 @@
       "appearance_variant": "",
       "home_station": "market_square",
       "arc_dialogue": [
-        "日出前先把早餐備好，市場開門就忙了。",
-        "你上回把餐送穩了，我才敢接里民的共餐單。",
-        "餐盒可以換，客人等早餐的時間不能一直拖。"
+        "天還沒亮我就在備料了。等市場一開門，連上廁所都要排時間。",
+        "你上次餐送得很穩，我才敢接里民的共餐單。不然我哪敢啊。",
+        "餐盒可以換，客人的肚子不能等。早餐拖到中午，那叫早午餐，要加錢的。"
       ],
       "mission_ids": [
         "TW-LIN-01",
@@ -882,9 +882,9 @@
       "appearance_variant": "",
       "home_station": "night_market",
       "arc_dialogue": [
-        "白天備茶，傍晚才開攤。今晚的演出也要用杯。",
-        "兩袋都交對了，夜班的人可以歇口氣。明晚再一起整理杯子。",
-        "我要把這條街的摺椅排好，別讓人站到車道。"
+        "白天煮茶，傍晚才開攤，今晚演出也要用杯子。我是不是該去學分身術啊。",
+        "兩袋都送對，太神了吧！夜班的人可以喘一下，杯子明晚再一起整理。",
+        "我要把這條街的摺椅排好，不要讓人站到車道上，真的很危險欸。"
       ],
       "mission_ids": [
         "TW-YA-01",
@@ -901,9 +901,9 @@
       "appearance_variant": "",
       "home_station": "daily_store",
       "arc_dialogue": [
-        "一邊結帳一邊收包裹，夜班最怕把兩張單看成一張。",
-        "上次你幫忙送物資，公告欄現在多了幾個鄰居的名字。",
-        "店裡有水、雨衣和列印機，遇到狀況先停下來看工作單。"
+        "一邊結帳一邊收包裹，大夜最怕兩張單看成一張。咖啡還沒做，又有人要領包裹。",
+        "你上次幫忙送物資，公告欄多了好幾個鄰居的名字。厭世店員，今天有感動到一下下。",
+        "店裡有水、雨衣跟列印機。遇到狀況先停下來看工作單，不要慌，慌的事我來就好。"
       ],
       "mission_ids": [
         "TW-TING-01",
@@ -920,9 +920,9 @@
       "appearance_variant": "",
       "home_station": "orange_parcel",
       "arc_dialogue": [
-        "這裡只核對遊戲工作單，不用真實電話或蝦皮帳號。",
-        "你上回沒拿錯箱，今天可以幫我處理退件架。",
-        "同色箱子也可能是不同人的，先看代碼再搬。"
+        "這裡只認工作單。電話、帳號都不用給我，誰跟你要都不要給。",
+        "你上次一箱都沒拿錯，合格。今天退件架可以交給你了。",
+        "箱子同色，不代表同一個人的。先看代碼再搬，我為了這個失眠過。"
       ],
       "mission_ids": [
         "TW-AN-01",
@@ -939,9 +939,9 @@
       "appearance_variant": "",
       "home_station": "community_green",
       "arc_dialogue": [
-        "共餐還沒開始，廚房先收菜，教室再收點心。",
-        "你把上一批蔬菜送來，我們才有空準備今晚的活動。",
-        "不是每個長輩都能排隊，送到門口要等人出來接。"
+        "共餐還沒開始啦。廚房先收菜，教室再收點心，一樣一樣來。",
+        "你上次把菜送來，我們才有空準備今晚的活動。來，先坐，茶喝一口再走。",
+        "不是每個長輩都有辦法來排隊。送到門口要等人出來接，不要放了就跑喔。"
       ],
       "mission_ids": [
         "TW-JUAN-01",
@@ -958,9 +958,9 @@
       "appearance_variant": "",
       "home_station": "river_walk",
       "arc_dialogue": [
-        "河岸牌子好找，真正要注意的是交叉路口。",
-        "上次送去的修理袋派上用場了，巡守隊想再借一組。",
-        "車輪不順就停下來，我在這裡等你回來。"
+        "河岸的牌子很好找，真正要小心的是路口。騎車靠的是煞車，不是膽子。",
+        "上次那袋修理工具派上用場了，巡守隊想再借一組。做這行，「胎」度很重要。……好，不好笑。",
+        "輪子怪怪的就停下來，不要硬騎。我在這裡等你回來。"
       ],
       "mission_ids": [
         "TW-WEI-01",
@@ -977,9 +977,9 @@
       "appearance_variant": "",
       "home_station": "old_arcade",
       "arc_dialogue": [
-        "餅是酥的，別把紙箱墊在最下面。",
-        "上回送出去的試吃盒有回信，我想留下這張手寫餅譜。",
-        "廟埕要辦木屐體驗，器材搬過去也不能擋住騎樓。"
+        "餅是酥的，紙箱莫壓在最下面。壓碎了，就變麵茶了。",
+        "上次送出去的試吃盒，有人回信咧。這張手寫餅譜，我想要留下來。",
+        "廟埕要辦木屐體驗。器材搬過去，騎樓也要留路給人走，莫擋到。"
       ],
       "mission_ids": [
         "TW-CHUN-01",
@@ -996,9 +996,9 @@
       "appearance_variant": "",
       "home_station": "creative_lane",
       "arc_dialogue": [
-        "紙張受潮會捲，裝袋再出發。",
-        "你的路線筆記印好了，這次展覽就讓街坊自己說故事。",
-        "我不要只有大樓的照片，早餐攤和便利店也要留在地圖上。"
+        "紙一受潮就捲起來，跟我趕稿的時候一樣。裝袋再出發喔。",
+        "你的路線筆記印好了。這次展覽我不寫長篇大論，讓街坊自己講。",
+        "我不要只有大樓的照片。早餐攤、便利店都要在地圖上，那才像有人住的地方。"
       ],
       "mission_ids": [
         "TW-YUN-01",
@@ -1012,7 +1012,7 @@
       "id": "TW-LIN-01",
       "npc_id": "LIN",
       "title": "第一章：早餐別混袋",
-      "dialogue": "里民點了溫豆漿和炒麵。你要一趟保溫送，還是熱餐和飲料分開送？",
+      "dialogue": "里民點了溫豆漿跟炒麵。你要用保溫袋一趟送完，還是熱餐、飲料分兩趟？",
       "prerequisites": [],
       "reward": {
         "cash": 70,
@@ -1027,8 +1027,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "你上回把餐送穩了，我才敢接里民的共餐單。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "你上次餐送得很穩，我才敢接里民的共餐單。不然我哪敢啊。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1040,7 +1040,7 @@
         {
           "id": "warm",
           "label": "保溫袋一趟送",
-          "dialogue": "先拿保溫袋，再裝餐；收件人會在門口等。",
+          "dialogue": "先拿保溫袋，再裝餐。收件人會在門口等。",
           "steps": [
             {
               "action": "pickup",
@@ -1093,7 +1093,7 @@
         {
           "id": "separate",
           "label": "熱餐、飲料分兩趟",
-          "dialogue": "路程多一點，餐和飲料各送一趟。",
+          "dialogue": "路多跑一點，餐跟飲料各送一趟，穩穩來。",
           "steps": [
             {
               "action": "pickup",
@@ -1135,7 +1135,7 @@
       "id": "TW-LIN-02",
       "npc_id": "LIN",
       "title": "第二章：接得下共餐單",
-      "dialogue": "上回早餐沒有送錯，里民廚房願意讓秀蘭供應午餐。先取蔬菜，再送兩份主食。",
+      "dialogue": "上次早餐沒送錯，里民廚房就放心把午餐也交給我了。先拿菜，再送兩份主食。",
       "prerequisites": [
         "TW-LIN-01"
       ],
@@ -1201,8 +1201,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "餐盒可以換，客人等早餐的時間不能一直拖。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "餐盒可以換，客人的肚子不能等。早餐拖到中午，那叫早午餐，要加錢的。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1218,7 +1218,7 @@
       "id": "TW-YA-01",
       "npc_id": "YA",
       "title": "第一章：冷熱杯分開",
-      "dialogue": "小雅的封口機修好了，夜班休息站要冷飲，舞臺工作人員要熱飲。先核對杯上的標籤。",
+      "dialogue": "封口機修好了，感動！夜班休息站要冷的，舞臺工作人員要熱的。先看杯子上的標籤喔。",
       "prerequisites": [],
       "reward": {
         "cash": 65,
@@ -1268,8 +1268,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "兩袋都交對了，夜班的人可以歇口氣。明晚再一起整理杯子。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "兩袋都送對，太神了吧！夜班的人可以喘一下，杯子明晚再一起整理。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1282,7 +1282,7 @@
       "id": "TW-YA-02",
       "npc_id": "YA",
       "title": "第二章：把杯子帶回來",
-      "dialogue": "上次演出用了循環杯。小雅要替下一場準備點心，你可以先送吃的，或先幫忙收杯。",
+      "dialogue": "上次演出用的是循環杯。我要幫下一場準備點心，你可以先送吃的，也可以先幫我收杯子。",
       "prerequisites": [
         "TW-YA-01"
       ],
@@ -1299,8 +1299,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "我要把這條街的摺椅排好，別讓人站到車道。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "我要把這條街的摺椅排好，不要讓人站到車道上，真的很危險欸。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1315,7 +1315,7 @@
         {
           "id": "food_first",
           "label": "先送點心，再回收",
-          "dialogue": "舞臺先開飯，散場再把杯箱帶回茶攤。",
+          "dialogue": "讓舞臺先開飯，散場再把杯箱帶回茶攤。",
           "steps": [
             {
               "action": "pickup",
@@ -1354,7 +1354,7 @@
         {
           "id": "cups_first",
           "label": "先收杯，再送夜班餐",
-          "dialogue": "先把杯子收回來，再送一份夜班餐。",
+          "dialogue": "先把杯子收回來，再幫夜班送一份餐，他們都餓到傳訊息來了。",
           "steps": [
             {
               "action": "pickup",
@@ -1396,7 +1396,7 @@
       "id": "TW-TING-01",
       "npc_id": "TING",
       "title": "第一章：夜班補給",
-      "dialogue": "綠廊教室正在辦活動，缺瓶裝水和面紙。店員奕廷請你幫忙送過去。",
+      "dialogue": "綠廊教室在辦活動，缺瓶裝水跟面紙。店裡只有我一個，走不開，拜託你跑一趟。",
       "prerequisites": [],
       "reward": {
         "cash": 60,
@@ -1446,8 +1446,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "上次你幫忙送物資，公告欄現在多了幾個鄰居的名字。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "你上次幫忙送物資，公告欄多了好幾個鄰居的名字。厭世店員，今天有感動到一下下。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1459,7 +1459,7 @@
       "id": "TW-TING-02",
       "npc_id": "TING",
       "title": "第二章：公告欄有人來",
-      "dialogue": "上次活動結束，里民想辦第二場。你可以送印好的通知，或替戶外志工準備雨衣。",
+      "dialogue": "上次辦完，里民說還想再辦一場。看你要送印好的通知，還是幫戶外志工送雨衣。",
       "prerequisites": [
         "TW-TING-01"
       ],
@@ -1476,8 +1476,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "店裡有水、雨衣和列印機，遇到狀況先停下來看工作單。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "店裡有水、雨衣跟列印機。遇到狀況先停下來看工作單，不要慌，慌的事我來就好。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1493,7 +1493,7 @@
         {
           "id": "notice",
           "label": "送通知到老街與綠廊",
-          "dialogue": "列印兩批，讓店家與里民教室都看得到。",
+          "dialogue": "印兩批，老街跟綠廊都要看得到。",
           "steps": [
             {
               "action": "pickup",
@@ -1532,7 +1532,7 @@
         {
           "id": "rain",
           "label": "替河岸志工送雨衣",
-          "dialogue": "沿河岸送完，回店裡領取第二箱。",
+          "dialogue": "沿河岸送完，再回店裡領第二箱。",
           "steps": [
             {
               "action": "pickup",
@@ -1574,7 +1574,7 @@
       "id": "TW-AN-01",
       "npc_id": "AN",
       "title": "第一章：同色箱子不同人",
-      "dialogue": "安琪帶你看工作單。核對遊戲代碼 2741 後再取衣物箱，先過分揀架，最後交給南苑住戶。",
+      "dialogue": "先看工作單。代碼 2741 對過再拿衣物箱，先過分揀架，最後送南苑住戶。一步都不要跳。",
       "prerequisites": [],
       "reward": {
         "cash": 90,
@@ -1632,8 +1632,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "你上回沒拿錯箱，今天可以幫我處理退件架。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "你上次一箱都沒拿錯，合格。今天退件架可以交給你了。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1646,7 +1646,7 @@
       "id": "TW-AN-02",
       "npc_id": "AN",
       "title": "第二章：尺寸不合怎麼辦",
-      "dialogue": "南苑住戶收到衣物後發現尺寸不合，退件已登記。把退件帶回來，或替他把另一筆書籍訂單送齊。",
+      "dialogue": "南苑住戶說衣服尺寸不合，退件登記好了。看你要把退件帶回來，還是幫他把另一筆書送齊。",
       "prerequisites": [
         "TW-AN-01"
       ],
@@ -1663,8 +1663,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "同色箱子也可能是不同人的，先看代碼再搬。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "箱子同色，不代表同一個人的。先看代碼再搬，我為了這個失眠過。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1680,7 +1680,7 @@
         {
           "id": "return",
           "label": "處理衣物退件",
-          "dialogue": "用工作單 5816 核對，取走退件後送回退件櫃，不能丟在別的架上。",
+          "dialogue": "工作單 5816 對過再拿退件，送回退件櫃。不要隨手放別的架上，我一定會發現。",
           "steps": [
             {
               "action": "verify_code",
@@ -1720,7 +1720,7 @@
         {
           "id": "complete",
           "label": "補送書籍訂單",
-          "dialogue": "代碼 8462 的書籍另走文創線，先分揀再配送。",
+          "dialogue": "代碼 8462 的書走文創線，先分揀，再配送。",
           "steps": [
             {
               "action": "verify_code",
@@ -1770,7 +1770,7 @@
       "id": "TW-JUAN-01",
       "npc_id": "JUAN",
       "title": "第一章：午餐送到門口",
-      "dialogue": "麗娟正在準備共餐。把市場蔬菜送來，再送一份飯糰給無法排隊的老街鄰居。",
+      "dialogue": "我在準備共餐啦。你先把市場的菜送來，再送一份飯糰給老街的鄰居，人家沒辦法來排隊。",
       "prerequisites": [],
       "reward": {
         "cash": 95,
@@ -1820,8 +1820,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "你把上一批蔬菜送來，我們才有空準備今晚的活動。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "你上次把菜送來，我們才有空準備今晚的活動。來，先坐，茶喝一口再走。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1833,7 +1833,7 @@
       "id": "TW-JUAN-02",
       "npc_id": "JUAN",
       "title": "第二章：三代同桌",
-      "dialogue": "上次飯糰送到後，鄰居願意到教室參加活動。麗娟缺陀螺體驗箱與點心，先把器材送好再開桌。",
+      "dialogue": "飯糰送過去以後，老街那位鄰居說要來教室玩了！現在缺陀螺體驗箱跟點心，器材先到，才能開桌。",
       "prerequisites": [
         "TW-JUAN-01"
       ],
@@ -1885,8 +1885,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "不是每個長輩都能排隊，送到門口要等人出來接。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "不是每個長輩都有辦法來排隊。送到門口要等人出來接，不要放了就跑喔。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1902,7 +1902,7 @@
       "id": "TW-WEI-01",
       "npc_id": "WEI",
       "title": "第一章：輪子先修好",
-      "dialogue": "阿維要把修理袋送到河岸里程牌。沿河岸騎一段，回程把路線筆記交回修理站。",
+      "dialogue": "修理袋要送到河岸里程牌。沿河岸騎一段，回程順便把路線筆記帶回來給我。",
       "prerequisites": [],
       "reward": {
         "cash": 70,
@@ -1945,8 +1945,8 @@
           "item_id": "route_notes"
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "上次送去的修理袋派上用場了，巡守隊想再借一組。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "上次那袋修理工具派上用場了，巡守隊想再借一組。做這行，「胎」度很重要。……好，不好笑。",
       "limit_seconds": 420,
       "repeatable": false,
       "source_ids": [
@@ -1958,7 +1958,7 @@
       "id": "TW-WEI-02",
       "npc_id": "WEI",
       "title": "第二章：河岸有人巡",
-      "dialogue": "上回路線筆記標出了休息點。巡守隊要補水，你可以騎車送小袋，或開車搬整箱清潔物資。",
+      "dialogue": "上次的筆記把休息點都標出來了。巡守隊要補水，看你要騎車送小袋，還是開車搬整箱清潔物資。",
       "prerequisites": [
         "TW-WEI-01"
       ],
@@ -1975,8 +1975,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "車輪不順就停下來，我在這裡等你回來。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "輪子怪怪的就停下來，不要硬騎。我在這裡等你回來。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -1991,7 +1991,7 @@
         {
           "id": "bike",
           "label": "騎車補飲水",
-          "dialogue": "帶小袋水，送到兩個休息點。",
+          "dialogue": "小袋的水，送兩個休息點。",
           "steps": [
             {
               "action": "pickup",
@@ -2030,7 +2030,7 @@
         {
           "id": "cargo",
           "label": "開車搬清潔物資",
-          "dialogue": "先帶清潔袋，再帶修理箱，分開送到巡守與維修點。",
+          "dialogue": "先載清潔袋，再載修理箱，兩個地方分開送。",
           "steps": [
             {
               "action": "pickup",
@@ -2072,7 +2072,7 @@
       "id": "TW-CHUN-01",
       "npc_id": "CHUN",
       "title": "第一章：酥餅不要壓",
-      "dialogue": "春伯願意讓文創聚落辦糕餅試吃，但盒子要放穩。送完太陽餅，帶回手寫餅譜。",
+      "dialogue": "文創那邊要辦糕餅試吃，我答應了。盒子要放穩喔。太陽餅送到，幫我把手寫餅譜帶回來。",
       "prerequisites": [],
       "reward": {
         "cash": 80,
@@ -2115,8 +2115,8 @@
           "item_id": "old_recipe"
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "上回送出去的試吃盒有回信，我想留下這張手寫餅譜。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "上次送出去的試吃盒，有人回信咧。這張手寫餅譜，我想要留下來。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -2128,7 +2128,7 @@
       "id": "TW-CHUN-02",
       "npc_id": "CHUN",
       "title": "第二章：廟埕的咖咖聲",
-      "dialogue": "試吃會讓街坊認識春伯，這次他要幫廟埕辦木屐體驗。你可以搬器材，或準備活動點心與導引卡。",
+      "dialogue": "試吃會以後，走到哪都有人叫我春伯，害我歹勢。這次幫廟埕辦木屐體驗，看你要搬器材，還是送點心跟導引卡。",
       "prerequisites": [
         "TW-CHUN-01"
       ],
@@ -2145,8 +2145,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "廟埕要辦木屐體驗，器材搬過去也不能擋住騎樓。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "廟埕要辦木屐體驗。器材搬過去，騎樓也要留路給人走，莫擋到。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -2162,7 +2162,7 @@
         {
           "id": "clogs",
           "label": "搬木屐與器材",
-          "dialogue": "長木屐箱要開車運送，送到廟埕再還回收箱。",
+          "dialogue": "長木屐箱要用車載。送到廟埕，再把回收箱還回去。",
           "steps": [
             {
               "action": "pickup",
@@ -2201,12 +2201,12 @@
         {
           "id": "refreshment",
           "label": "送點心與導引卡",
-          "dialogue": "卡片送到廟埕，點心留給老街休息點。",
+          "dialogue": "卡片送廟埕，點心留給老街休息點。",
           "steps": [
             {
               "action": "pickup",
               "target": "creative_workshop",
-              "caption": "取原創活動導引卡",
+              "caption": "取活動導引卡",
               "required_vehicle": "any",
               "item_id": "lantern_cards"
             },
@@ -2243,7 +2243,7 @@
       "id": "TW-YUN-01",
       "npc_id": "YUN",
       "title": "第一章：把街坊印進地圖",
-      "dialogue": "采芸的展覽想收進早餐攤、騎樓與河岸。先把路線筆記帶來，再送出印好的作品。",
+      "dialogue": "展覽我想把早餐攤、騎樓跟河岸都放進去。先幫我把路線筆記拿來，再把印好的作品送出去。",
       "prerequisites": [],
       "reward": {
         "cash": 85,
@@ -2293,8 +2293,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "你的路線筆記印好了，這次展覽就讓街坊自己說故事。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "你的路線筆記印好了。這次展覽我不寫長篇大論，讓街坊自己講。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -2307,7 +2307,7 @@
       "id": "TW-YUN-02",
       "npc_id": "YUN",
       "title": "第二章：展覽以後還有生活",
-      "dialogue": "展覽引來了新觀眾，采芸希望他們也走進老街和綠廊。你可以送手作材料，或替兩場表演貼海報。",
+      "dialogue": "展覽來了一批新朋友，我不想他們拍完照就走。想請他們也去老街跟綠廊逛逛，手作材料跟表演海報，你挑一個送。",
       "prerequisites": [
         "TW-YUN-01"
       ],
@@ -2324,8 +2324,8 @@
           "item_id": ""
         }
       ],
-      "failure_dialogue": "這趟先結束。人和貨都沒事，再回來重新接單。",
-      "completion_dialogue": "我不要只有大樓的照片，早餐攤和便利店也要留在地圖上。",
+      "failure_dialogue": "這趟先這樣。人沒事、貨也沒事就好，準備好再回來接。",
+      "completion_dialogue": "我不要只有大樓的照片。早餐攤、便利店都要在地圖上，那才像有人住的地方。",
       "limit_seconds": 0,
       "repeatable": false,
       "source_ids": [
@@ -2342,7 +2342,7 @@
         {
           "id": "workshop",
           "label": "準備里民手作課",
-          "dialogue": "先送布料，再回工作室拿紙袋，兩樣缺一就不能開課。",
+          "dialogue": "先送布料，再回工作室拿紙袋。少一樣，課就開不成了。",
           "steps": [
             {
               "action": "pickup",
@@ -2381,7 +2381,7 @@
         {
           "id": "posters",
           "label": "送兩場街坊表演海報",
-          "dialogue": "一批給夜市舞臺，一批給老街廟埕，各自確認收到。",
+          "dialogue": "一批給夜市舞臺，一批給老街廟埕，兩邊都要確認有收到喔。",
           "steps": [
             {
               "action": "pickup",
@@ -2425,7 +2425,7 @@
       "id": "DEL-FOOD-01",
       "category": "food",
       "title": "早餐：炒麵與溫豆漿",
-      "dialogue": "兩件早餐一起送，飲料要和餐盒分開。",
+      "dialogue": "兩樣早餐一起送，豆漿跟炒麵分開放，不要送到變湯麵。",
       "prerequisites": [],
       "reward": {
         "cash": 42,
@@ -2464,8 +2464,8 @@
       "limit_seconds": 300,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R01",
         "TW-R02"
@@ -2475,7 +2475,7 @@
       "id": "DEL-FOOD-02",
       "category": "food",
       "title": "午餐：騎車送飯糰",
-      "dialogue": "騎車經老街到綠廊，把飯糰送到活動教室。",
+      "dialogue": "騎車穿過老街到綠廊，飯糰送到活動教室。",
       "prerequisites": [],
       "reward": {
         "cash": 52,
@@ -2500,8 +2500,8 @@
       "limit_seconds": 420,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R16"
       ]
@@ -2510,7 +2510,7 @@
       "id": "DEL-FOOD-03",
       "category": "food",
       "title": "夜市：冷飲送夜班",
-      "dialogue": "珍珠奶茶和冬瓜茶分杯標示，兩個收件點各送一杯。",
+      "dialogue": "珍珠奶茶跟冬瓜茶，杯子上都有寫。兩個地方各送一杯，不要送反。",
       "prerequisites": [],
       "reward": {
         "cash": 55,
@@ -2549,8 +2549,8 @@
       "limit_seconds": 420,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R07",
         "TW-R33"
@@ -2560,7 +2560,7 @@
       "id": "DEL-FOOD-04",
       "category": "food",
       "title": "麵線：廟埕值班餐",
-      "dialogue": "領取蚵仔麵線，確認湯盒後送廟埕。",
+      "dialogue": "蚵仔麵線一碗，湯盒確認有扣好，再送廟埕。",
       "prerequisites": [],
       "reward": {
         "cash": 58,
@@ -2585,8 +2585,8 @@
       "limit_seconds": 480,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R15"
       ]
@@ -2595,7 +2595,7 @@
       "id": "DEL-FOOD-05",
       "category": "food",
       "title": "伴手禮：糕餅兩站送",
-      "dialogue": "開車將硬盒太陽餅與鳳梨酥分送，兩站都簽收才結清。",
+      "dialogue": "開車送硬盒的太陽餅跟鳳梨酥，兩站都簽收才結清。",
       "prerequisites": [],
       "reward": {
         "cash": 68,
@@ -2634,8 +2634,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R34"
       ]
@@ -2644,7 +2644,7 @@
       "id": "DEL-FOOD-06",
       "category": "food",
       "title": "共餐：麻芛湯與麻糬",
-      "dialogue": "湯和點心分開裝，到達廚房再交付。",
+      "dialogue": "湯跟點心分開裝。麻芛湯送廚房，麻糬送活動教室。",
       "prerequisites": [],
       "reward": {
         "cash": 64,
@@ -2683,8 +2683,8 @@
       "limit_seconds": 480,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R24",
         "TW-R35"
@@ -2694,7 +2694,7 @@
       "id": "DEL-CONVENIENCE-01",
       "category": "convenience",
       "title": "便利店：雨衣送河岸",
-      "dialogue": "先領取雨衣，再送到巡守點。",
+      "dialogue": "先領雨衣，再送到巡守點。河邊的雨都不先講的。",
       "prerequisites": [],
       "reward": {
         "cash": 36,
@@ -2704,7 +2704,7 @@
         {
           "action": "pickup",
           "target": "store_counter",
-          "caption": "領取遊戲雨衣",
+          "caption": "領取雨衣",
           "required_vehicle": "any",
           "item_id": "rain_poncho"
         },
@@ -2719,8 +2719,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R32"
       ]
@@ -2729,7 +2729,7 @@
       "id": "DEL-CONVENIENCE-02",
       "category": "convenience",
       "title": "便利店：列印活動單",
-      "dialogue": "使用列印機領紙本通知，送到公告欄。",
+      "dialogue": "用列印機領紙本通知，送到公告欄。",
       "prerequisites": [],
       "reward": {
         "cash": 32,
@@ -2754,8 +2754,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R31",
         "TW-R32"
@@ -2765,7 +2765,7 @@
       "id": "DEL-CONVENIENCE-03",
       "category": "convenience",
       "title": "便利店：水與面紙",
-      "dialogue": "兩樣日用品，兩個不同收件點。",
+      "dialogue": "水跟面紙，兩樣送兩個地方，不要搞混。",
       "prerequisites": [],
       "reward": {
         "cash": 42,
@@ -2804,8 +2804,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R32"
       ]
@@ -2814,7 +2814,7 @@
       "id": "DEL-CONVENIENCE-04",
       "category": "convenience",
       "title": "便利店：工作室包材",
-      "dialogue": "開車取紙袋箱與標籤，送到包裝桌。",
+      "dialogue": "開車載紙袋箱跟標籤，送到包裝桌。",
       "prerequisites": [],
       "reward": {
         "cash": 48,
@@ -2853,8 +2853,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R32"
       ]
@@ -2863,7 +2863,7 @@
       "id": "DEL-CONVENIENCE-05",
       "category": "convenience",
       "title": "便利店：循環杯回收",
-      "dialogue": "從小舞臺拿回空杯箱，送還櫃檯，不當成一般商品投遞。",
+      "dialogue": "把小舞臺的空杯箱收回來，還給櫃檯。這是回收，不要送給客人喔。",
       "prerequisites": [],
       "reward": {
         "cash": 35,
@@ -2888,8 +2888,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R40"
       ]
@@ -2898,7 +2898,7 @@
       "id": "DEL-CONVENIENCE-06",
       "category": "convenience",
       "title": "便利店：兩份戶外補給",
-      "dialogue": "騎車先送水到河岸，再回店拿雨衣送到夜市舞臺。",
+      "dialogue": "騎車先送水到河岸，再回店裡拿雨衣，送到夜市舞臺。",
       "prerequisites": [],
       "reward": {
         "cash": 56,
@@ -2937,8 +2937,8 @@
       "limit_seconds": 480,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R32",
         "TW-R16"
@@ -2948,7 +2948,7 @@
       "id": "DEL-PARCEL-01",
       "category": "parcel",
       "title": "店到店：衣物核碼取件",
-      "dialogue": "核對 1328，衣物先入分揀架，再送到南苑。",
+      "dialogue": "核對 1328，衣物先上分揀架，再送到南苑。",
       "prerequisites": [],
       "reward": {
         "cash": 50,
@@ -2995,8 +2995,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R26",
         "TW-R27",
@@ -3007,7 +3007,7 @@
       "id": "DEL-PARCEL-02",
       "category": "parcel",
       "title": "店到店：書籍走文創線",
-      "dialogue": "核對 4602 的書籍箱，分揀後送文創工作桌。",
+      "dialogue": "核對 4602 的書籍箱，分揀完送文創工作桌。",
       "prerequisites": [],
       "reward": {
         "cash": 62,
@@ -3054,8 +3054,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R26",
         "TW-R30"
@@ -3065,7 +3065,7 @@
       "id": "DEL-PARCEL-03",
       "category": "parcel",
       "title": "店到店：帽子送老街",
-      "dialogue": "核對 7094，先分揀才取走，騎車配送到老街。",
+      "dialogue": "核對 7094，先分揀再拿走，騎車送到老街。",
       "prerequisites": [],
       "reward": {
         "cash": 68,
@@ -3112,8 +3112,8 @@
       "limit_seconds": 480,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R26",
         "TW-R27"
@@ -3123,7 +3123,7 @@
       "id": "DEL-PARCEL-04",
       "category": "parcel",
       "title": "店到店：文具補給單",
-      "dialogue": "核對 8256，開車搬文具箱到里民教室。",
+      "dialogue": "核對 8256，開車把文具箱載到里民教室。",
       "prerequisites": [],
       "reward": {
         "cash": 70,
@@ -3170,8 +3170,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R26",
         "TW-R30"
@@ -3181,7 +3181,7 @@
       "id": "DEL-PARCEL-05",
       "category": "parcel",
       "title": "店到店：衣物退件回站",
-      "dialogue": "用 3917 核對退件工作單，拿走衣物，回退件櫃刷單交件。",
+      "dialogue": "用 3917 核對退件工作單，衣物拿回來，到退件櫃刷單交件。",
       "prerequisites": [],
       "reward": {
         "cash": 58,
@@ -3221,8 +3221,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R28",
         "TW-R29"
@@ -3232,7 +3232,7 @@
       "id": "DEL-PARCEL-06",
       "category": "parcel",
       "title": "店到店：錯封面退件",
-      "dialogue": "文創住戶的筆記本退件已登記。核對 6043 後取回，完整送回原站結清。",
+      "dialogue": "文創住戶收到的筆記本封面寄錯了，退件已登記。核對 6043 再拿，完整送回原站結清。",
       "prerequisites": [],
       "reward": {
         "cash": 64,
@@ -3272,8 +3272,8 @@
       "limit_seconds": 0,
       "repeatable": true,
       "cooldown_seconds": 45,
-      "failure_dialogue": "訂單暫停，返回工作單重新接單。",
-      "completion_dialogue": "這筆遊戲工作單已簽收。",
+      "failure_dialogue": "這單先暫停，回工作單重接就好。",
+      "completion_dialogue": "簽收完成，這單結清。",
       "source_ids": [
         "TW-R28",
         "TW-R29"

@@ -5,8 +5,8 @@
   "projectPath": "godot",
   "outputPath": "deliverables/native",
   "appId": "tw.mars.sevendistrictreckoning",
-  "nativeVersion": "1.0.0",
-  "nativeBuild": 14,
-  "sourceVersion": "0.34.0",
+  "nativeVersion": "1.5.0",
+  "nativeBuild": 30,
+  "sourceVersion": "0.47.0",
   "xcodeProjectName": "SevenDistrict"
 }

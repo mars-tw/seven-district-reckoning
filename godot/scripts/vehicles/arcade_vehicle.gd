@@ -24,6 +24,55 @@ var _wheel_rotations: Dictionary = {}
 var _wheel_spin: float = 0.0
 var _crank: Node3D = null
 var _crank_rotation: Vector3 = Vector3.ZERO
+var _steer := 0.0
+var _drive := 0.0
+var _reverse_wait := 0.0
+
+## 搖桿靠近中線時保留修正空間。放開把手會回正，推到底仍能在窄巷掉頭。
+## 車速過快時按上下車鍵會先煞停。放開搖桿後可以重新起步，不會自動開門。
+var parking := false
+
+func _drive_input(delta: float) -> void:
+	var bike := type == "bike"
+	var turn := Input.get_axis("move_left", "move_right")
+	var demand := Input.get_axis("move_back", "move_forward")
+	var brake := Input.is_action_pressed("jump") or (InputMap.has_action("brake") and Input.is_action_pressed("brake"))
+	if parking:
+		brake = true
+		if is_zero_approx(speed_mps) and absf(demand) < 0.05: parking = false
+	var cap := (25.0 if bike else 60.0) / 3.6
+	var steer_goal := turn * (0.53 + 0.47 * absf(turn))
+	var rate := (9.0 if bike else 7.0) if absf(steer_goal) > absf(_steer) else 13.0
+	_steer = move_toward(_steer, steer_goal, delta * rate)
+	# 換方向先煞到停。再持續往後推才倒車，短暫收油不會倒退。
+	if brake or absf(demand) < 0.05:
+		_drive = 0.0
+		_reverse_wait = 0.0
+		speed_mps = move_toward(speed_mps, 0.0, (12.0 if brake else 0.7 if bike else 0.9) * delta)
+	elif demand * speed_mps < 0.0:
+		_drive = 0.0
+		speed_mps = move_toward(speed_mps, 0.0, (6.0 + 3.0 * absf(demand)) * delta)
+		if speed_mps == 0.0 and demand < 0.0: _reverse_wait = 0.16
+	elif demand < 0.0 and _reverse_wait > 0.0:
+		_reverse_wait = maxf(0.0, _reverse_wait - delta)
+	else:
+		_reverse_wait = 0.0
+		_drive = move_toward(_drive, demand, delta * (8.0 if bike else 6.0))
+		var acceleration := (3.0 if bike else 5.4) * acceleration_multiplier
+		speed_mps = clampf(speed_mps + _drive * acceleration * delta, -cap * 0.30, cap)
+	var fraction := clampf(absf(speed_mps) / cap, 0.0, 1.0)
+	var turning := (1.9 if bike else 1.5) * lerpf(1.0, 0.55, fraction)
+	var steering_gain := clampf(speed_mps / 2.4, -1.0, 1.0)
+	# 低速單車可用腳撐著轉車頭，抵住停車時不必先倒退。換向與煞車時保持原本轉向。
+	if bike and not brake and speed_mps >= 0.0 and demand >= 0.0 and absf(turn) > 0.16:
+		steering_gain = maxf(steering_gain, 0.56)
+	rotation.y -= _steer * turning * steering_gain * delta
+
+func _reset_controls() -> void:
+	parking = false
+	_steer = 0.0
+	_drive = 0.0
+	_reverse_wait = 0.0
 
 func _ready() -> void:
 	collision_layer = 2
@@ -36,7 +85,8 @@ func _ready() -> void:
 	var shape: BoxShape3D = BoxShape3D.new()
 	shape.size = Vector3(0.55, 1.05, 1.75) if type == "bike" else Vector3(1.65, 1.30, 3.55)
 	collision.shape = shape
-	collision.position.y = 0.65 if type == "car" else 0.60
+	# 車輪最低點與車身原點同高。用碰撞盒半高落地，單車才不會沉入路面 7.5 公分。
+	collision.position.y = shape.size.y * .5
 	add_child(collision)
 	call_deferred("capture_spawn")
 	add_to_group("vehicles")
@@ -80,50 +130,50 @@ func _physics_process(delta: float) -> void:
 		occupied = false
 		driver = null
 		occupancy_changed.emit(false)
-	var steer: float = 0.0
 	if occupied:
-		var throttle: float = Input.get_axis("move_back", "move_forward")
-		steer = Input.get_axis("move_left", "move_right")
-		var maximum_speed: float = 25.0 / 3.6 if type == "bike" else 60.0 / 3.6
-		var acceleration: float = (3.0 if type == "bike" else 5.4) * acceleration_multiplier
-		var braking: bool = (InputMap.has_action("brake") and Input.is_action_pressed("brake")) or Input.is_action_pressed("jump")
-		if braking:
-			speed_mps = move_toward(speed_mps, 0.0, 12.0 * delta)
-		elif absf(throttle) > 0.05:
-			if signf(throttle) != signf(speed_mps) and absf(speed_mps) > 0.25:
-				speed_mps = move_toward(speed_mps, 0.0, 9.0 * delta)
-			else:
-				speed_mps = clampf(speed_mps + throttle * acceleration * delta, -maximum_speed * 0.30, maximum_speed)
-		else:
-			speed_mps = move_toward(speed_mps, 0.0, (0.7 if type == "bike" else 0.9) * delta)
-		var speed_fraction: float = clampf(absf(speed_mps) / maximum_speed, 0.0, 1.0)
-		var turning: float = (1.9 if type == "bike" else 1.5) * lerpf(1.0, 0.55, speed_fraction)
-		rotation.y += steer * turning * clampf(speed_mps / 2.4, -1.0, 1.0) * delta
+		_drive_input(delta)
 		if InputMap.has_action("reset_vehicle") and Input.is_action_just_pressed("reset_vehicle"):
 			reset()
 	else:
+		_reset_controls()
 		speed_mps = move_toward(speed_mps, 0.0, 5.0 * delta)
 	var forward: Vector3 = global_basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
-	var grip: float = minf(1.0, 12.0 * delta)
+	var grip := 1.0 - exp(-(18.0 if type == "bike" else 13.0) * delta)
 	velocity.x = lerpf(velocity.x, forward.x * speed_mps, grip)
 	velocity.z = lerpf(velocity.z, forward.z * speed_mps, grip)
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 	else:
 		velocity.y = minf(velocity.y, 0.0)
+	_climb_curb(delta)
 	move_and_slide()
+	var impact := 0.0
 	for index: int in get_slide_collision_count():
 		var collision: KinematicCollision3D = get_slide_collision(index)
 		if absf(collision.get_normal().y) < 0.5:
-			speed_mps *= 0.50
-			break
-	_animate_wheels(delta, steer)
+			impact = maxf(impact, -forward.dot(collision.get_normal()) * signf(speed_mps))
+	# 車側擦過圍牆時沿牆走，正面碰撞才煞停。由碰撞法線取一次最大值，避免逐面重複減速。
+	if impact > 0.12:
+		speed_mps *= 1.0 - smoothstep(0.12, 0.95, impact)
+		if impact > 0.75: _drive = 0.0
+	_animate_wheels(delta, _steer)
 	if is_instance_valid(_visual) and type == "bike":
-		_visual.rotation.z = lerpf(_visual.rotation.z, -steer * clampf(speed_mps / 6.0, -1.0, 1.0) * 0.22, minf(1.0, delta * 7.0))
+		_visual.rotation.z = lerpf(_visual.rotation.z, _steer * clampf(speed_mps / 6.0, -1.0, 1.0) * 0.22, 1.0 - exp(-delta * 8.0))
 	if global_position.y < -20.0:
 		reset()
+
+## 幹道比旁邊的地面高四公分多，箱形碰撞會整台卡在邊緣。矮於 16 公分的邊直接開上去。
+func _climb_curb(delta: float) -> void:
+	var motion := Vector3(velocity.x, 0.0, velocity.z) * delta
+	if motion.length() < 0.004 or not is_on_floor() or not test_move(global_transform, motion): return
+	if test_move(global_transform, Vector3.UP * 0.16): return
+	var raised := global_transform.translated(Vector3.UP * 0.16)
+	if test_move(raised, motion): return
+	var ground := KinematicCollision3D.new()
+	if test_move(raised.translated(motion), Vector3.DOWN * 0.16, ground) and ground.get_normal().y > 0.70:
+		global_position.y += maxf(0.0, 0.16 + ground.get_travel().y)
 
 func _animate_wheels(delta: float, steer: float) -> void:
 	_wheel_spin += speed_mps * delta / (0.34 if type == "bike" else 0.31)
@@ -136,7 +186,14 @@ func _animate_wheels(delta: float, steer: float) -> void:
 		wheel.rotation.x = original.x + _wheel_spin
 		var wheel_name: String = str(wheel.name).to_lower()
 		if wheel_name.contains("front") or wheel_name.ends_with("fl") or wheel_name.ends_with("fr"):
-			wheel.rotation.y = original.y + steer * 0.35
+			wheel.rotation.y = original.y - steer * 0.35
+
+## 踏板轉到第幾圈的哪裡（0 到 1），騎的人腳跟著踩。
+func crank_phase() -> float:
+	return fposmod((_wheel_spin * 0.6) / TAU, 1.0)
+
+func lean() -> float:
+	return _visual.rotation.z if is_instance_valid(_visual) else 0.0
 
 func enter(player: SevenPlayer) -> bool:
 	if occupied or not is_instance_valid(player) or is_instance_valid(player.mounted_vehicle) or player.health <= 0.0:
@@ -159,13 +216,16 @@ func enter(player: SevenPlayer) -> bool:
 func exit() -> bool:
 	if not occupied or not is_instance_valid(driver):
 		return false
+	if type == "car" and (absf(speed_mps) > 2.8 or (parking and absf(speed_mps) > 0.1)):
+		parking = true
+		return false
 	if absf(speed_mps) > 2.8:
-		last_exit_error = "先煞車，再下車。"
+		last_exit_error = "先煞車，停好再下車。"
 		exit_blocked.emit(last_exit_error)
 		return false
 	var exit_position: Vector3 = _find_safe_exit()
 	if not exit_position.is_finite():
-		last_exit_error = "兩側出口都被擋住，換個停車位置。"
+		last_exit_error = "兩邊車門都被擋住了，換個地方停。"
 		exit_blocked.emit(last_exit_error)
 		return false
 	force_release(exit_position)
@@ -179,6 +239,7 @@ func force_release(exit_position: Vector3 = Vector3(INF, INF, INF)) -> void:
 	driver = null
 	occupied = false
 	speed_mps = 0.0
+	_reset_controls()
 	last_exit_error = ""
 	velocity = Vector3.ZERO
 	if is_instance_valid(former_driver):
@@ -226,6 +287,7 @@ func capture_spawn() -> void:
 	_spawn_saved = true
 
 func reset() -> void:
+	_reset_controls()
 	if _spawn_saved:
 		global_transform = _spawn_transform
 	speed_mps = 0.0

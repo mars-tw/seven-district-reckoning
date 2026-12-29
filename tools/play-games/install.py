@@ -38,10 +38,10 @@ def install(project, package):
     else:
         patch(plugin+"AndroidManifest.xml", "</application>", registration + "\n    ", True)
 
-    patch("scripts/ui/game_hud.gd", '\t_open("settings","畫面與操作","可調整畫質、視角、音效與戰鬥難度；設定會隨進度儲存。")\n',
+    patch("scripts/ui/game_hud.gd", '\tpick.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED\n',
           '\tif MarsGames.available(): _button("Play Games", MarsGames.open)\n')
-    patch("scripts/main.gd", '\tvar error: int = SaveScript.save_state(_snapshot(), 98 if is_test_mode else 1)\n',
-          '\tif error == OK and not is_test_mode: MarsGames.district_score(missions.to_dict())\n')
+    patch("scripts/main.gd", '\tsave_error = SaveScript.save_state(_snapshot(), _save_slot())\n',
+          '\tif save_error == OK and not is_test_mode: MarsGames.district_score(missions.to_dict())\n')
     patch("scripts/main.gd", '\tstartup_complete = true\n',
           '\tif MarsGames.available() and not is_test_mode:\n\t\tvar previous: Variant = SaveScript.load_state(1).get("missions")\n\t\tif previous is Dictionary: MarsGames.district_score(previous)\n')
     target = project / plugin / "java/tw/mars/pgs/MarsPlayPlugin.java"

@@ -1,0 +1,912 @@
+{
+ "hero_human": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 0.994,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.304,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "sprint": {
+   "strike": 0.0,
+   "seconds": 0.667,
+   "ground_speed": 8.804,
+   "left_mid": 0.1,
+   "loop": true
+  },
+  "carry": {
+   "strike": 0.0,
+   "seconds": 2.0,
+   "ground_speed": 0.673,
+   "left_mid": 0.2,
+   "loop": true
+  },
+  "crouch_walk": {
+   "strike": 0.0,
+   "seconds": 2.0,
+   "ground_speed": 0.749,
+   "left_mid": 0.217,
+   "loop": true
+  },
+  "attack": {
+   "strike": 0.233,
+   "seconds": 1.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "attack2": {
+   "strike": 0.267,
+   "seconds": 1.6,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "attack3": {
+   "strike": 0.633,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "smash": {
+   "strike": 0.4,
+   "seconds": 1.567,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "shoot": {
+   "strike": 0.0,
+   "seconds": 0.667,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit_head": {
+   "strike": 0.0,
+   "seconds": 0.467,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockback": {
+   "strike": 0.0,
+   "seconds": 0.867,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "pickup": {
+   "strike": 0.0,
+   "seconds": 0.867,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "drive": {
+   "strike": 0.0,
+   "seconds": 1.667,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "pedal": {
+   "seconds": 0.8,
+   "ground_speed": 0.0,
+   "loop": true,
+   "hip": 0.9506,
+   "seat": [
+    0.0,
+    1.093999981880188,
+    -0.26499998569488525
+   ]
+  }
+ },
+ "guard_human": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 1.005,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.352,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "attack": {
+   "strike": 0.233,
+   "seconds": 1.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "punch": {
+   "strike": 0.2,
+   "seconds": 1.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hook": {
+   "strike": 0.233,
+   "seconds": 1.1,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit_head": {
+   "strike": 0.0,
+   "seconds": 0.467,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockback": {
+   "strike": 0.0,
+   "seconds": 0.867,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "torch": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "ch2_jiang": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 1.027,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.449,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "attack": {
+   "strike": 0.233,
+   "seconds": 1.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "punch": {
+   "strike": 0.2,
+   "seconds": 1.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hook": {
+   "strike": 0.233,
+   "seconds": 1.1,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit_head": {
+   "strike": 0.0,
+   "seconds": 0.467,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockback": {
+   "strike": 0.0,
+   "seconds": 0.867,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "torch": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "ch2_liao": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 1.003,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.346,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "attack": {
+   "strike": 0.233,
+   "seconds": 1.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "punch": {
+   "strike": 0.2,
+   "seconds": 1.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hook": {
+   "strike": 0.233,
+   "seconds": 1.1,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "hit_head": {
+   "strike": 0.0,
+   "seconds": 0.467,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockback": {
+   "strike": 0.0,
+   "seconds": 0.867,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "torch": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "ch2_zhou": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 0.966,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.183,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "zhou_human": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 0.998,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.322,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "yuan_human": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 0.977,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.231,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "mei_human": {
+  "run": {
+   "ground_speed": 5.471,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.916,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ },
+ "ch2_yuan": {
+  "run": {
+   "ground_speed": 5.277,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.883,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ },
+ "ch2_surong": {
+  "run": {
+   "ground_speed": 5.083,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.851,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ },
+ "civilian_human": {
+  "run": {
+   "ground_speed": 5.439,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.911,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ },
+ "tw_person_ting": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 1.01,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.376,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "tw_person_an": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 0.966,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.183,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "tw_person_wei": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 0.958,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.151,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "tw_person_chun": {
+  "idle": {
+   "strike": 0.0,
+   "seconds": 2.5,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  },
+  "walk": {
+   "strike": 0.0,
+   "seconds": 1.333,
+   "ground_speed": 0.983,
+   "left_mid": 0.25,
+   "loop": true
+  },
+  "run": {
+   "strike": 0.0,
+   "seconds": 0.933,
+   "ground_speed": 4.256,
+   "left_mid": 0.125,
+   "loop": true
+  },
+  "hit": {
+   "strike": 0.0,
+   "seconds": 0.367,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "knockdown": {
+   "strike": 0.0,
+   "seconds": 2.433,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "interact": {
+   "strike": 0.0,
+   "seconds": 2.033,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": false
+  },
+  "talk": {
+   "strike": 0.0,
+   "seconds": 2.933,
+   "ground_speed": 0.0,
+   "left_mid": 0.0,
+   "loop": true
+  }
+ },
+ "tw_person_lin": {
+  "run": {
+   "ground_speed": 5.212,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.873,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ },
+ "tw_person_ya": {
+  "run": {
+   "ground_speed": 5.374,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.9,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ },
+ "tw_person_juan": {
+  "run": {
+   "ground_speed": 5.309,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.889,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ },
+ "tw_person_yun": {
+  "run": {
+   "ground_speed": 5.439,
+   "left_mid": 0.142,
+   "loop": true,
+   "seconds": 0.933,
+   "strike": 0.0
+  },
+  "walk": {
+   "ground_speed": 0.911,
+   "left_mid": 0.283,
+   "loop": true,
+   "seconds": 1.333,
+   "strike": 0.0
+  }
+ }
+}

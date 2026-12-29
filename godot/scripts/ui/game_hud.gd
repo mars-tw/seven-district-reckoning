@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Container-driven Traditional Chinese HUD and modals. Root owns gameplay actions.
 
 signal resume_requested
+signal case_continue_requested
 signal save_requested
 signal load_requested
 signal retry_requested
@@ -21,21 +22,23 @@ signal device_selected(profile_name: String)
 ## R1: title CTA asks root to play the cold-open story before MAIN-001.
 signal story_start_requested
 signal menu_opened
+signal ui_sound(key: String)
 signal camera_requested(amount: float)
 
-## R1 signature HUD element: five chain links, one per main mission. Each
+## R1 signature HUD element: one chain link per main mission (five in chapter one, four more in chapter two). Each
 ## completed mission snaps a link, echoing the title 斷鏈行動.
 class ChainLinks extends Control:
-	var pending_art: Texture2D = preload("res://assets/art/r4/icon-folder.png")
-	var sealed_art: Texture2D = preload("res://assets/art/r5/archive-seal.png")
-	var stamp_font: Font = preload("res://assets/fonts/SevenDistrictSansTC-Regular.otf")
+	var whole: Texture2D = Art.ui("link_off")
+	var cut: Texture2D = Art.ui("link_on")
 	var total: int = 5
 	var broken: int = 0
+	var expanded: bool = false
 	var flash: float = 0.0
 	func _init() -> void:
-		custom_minimum_size = Vector2(150, 32)
+		custom_minimum_size = Vector2(150, 22)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func set_broken(value: int) -> void:
+		total = 9 if value >= 5 and expanded else 5
 		value = clampi(value, 0, total)
 		if value > broken: flash = 1.0
 		broken = value
@@ -45,26 +48,53 @@ class ChainLinks extends Control:
 			flash = maxf(0.0, flash - delta * 1.5)
 			queue_redraw()
 	func _draw() -> void:
-		var step: float = minf(size.x / float(total),22.0)
-		for i: int in total:
-			var center := Vector2(step * (i + 0.5), size.y * 0.5)
-			var is_broken: bool = i < broken
-			var color := Color("c4271c") if is_broken else Color("c6bdad")
-			if is_broken and i == broken - 1 and flash > 0.0: color = color.lerp(Color.WHITE, flash)
-			draw_circle(center,3.5,color,is_broken,1.5,true)
+		var side := minf(size.y, 22.0)
+		var step := minf(size.x / float(total), side * 0.66)
+		for index: int in total:
+			var done := index < broken
+			var tone := Color(1, 1, 1, 1.0 if done else 0.62)
+			if done and index == broken - 1 and flash > 0.0: tone = Color(1.0 + flash, 1.0 + flash, 1.0 + flash)
+			draw_texture_rect(cut if done else whole, Rect2(step * index, (size.y - side) * 0.5, side, side), false, tone)
 
 const MapScript = preload("res://scripts/ui/district_map.gd")
 const LifePanelScript = preload("res://scripts/ui/taiwan_life_panel.gd")
 const Art = preload("res://scripts/ui/art_theme.gd")
+const Wrap = preload("res://scripts/ui/cjk_wrap.gd")
+const ArrowScript = preload("res://scripts/ui/guide_arrow.gd")
+const MeterScript = preload("res://scripts/ui/meter.gd")
+const TitleScript = preload("res://scripts/ui/title_screen.gd")
+const BookScript = preload("res://scripts/ui/commission_book.gd")
+const ShopScript = preload("res://scripts/ui/shop_page.gd")
+const SaveScriptPage = preload("res://scripts/ui/save_page.gd")
 
 const DARK := Color("16181d")
 const INK := Color("f1e8d5")
 const ACCENT := Color("ffb800")
 const MUTED := Color("c6bdad")
 
-var _title_art: TextureRect
-var _title_logo: TextureRect
-var _title_logo_plate: PanelContainer
+## 整頁的畫面（首頁、委託簿、車店、存檔），一次只有一張。
+var page: Control
+var guide: Control
+var touch: CanvasLayer
+var purse: RefCounted
+var crew_host: Node
+var _down_at := Vector2.INF
+var _last_down := -10000
+var _avoid_at := Vector2.INF
+var _until := 0
+var _block_serial := 0
+var _ignored_finger := -999
+
+var shop_changed := Callable()
+var commissions: RefCounted
+var wardrobe: Node
+var heal := Callable()
+var export_code := Callable()
+var accept_code := Callable()
+var can_restore := Callable()
+var save_card := Callable()
+var insets := Vector2.ZERO # 橫拿時左右、直拿時上方被瀏海佔掉的寬度
+var _scrim: TextureRect
 var _banner_portrait: TextureRect
 
 var _manager: Node
@@ -74,15 +104,12 @@ var _overlay: Control
 var _modal_box: VBoxContainer
 var _modal_scroll: ScrollContainer
 var _modal_content: VBoxContainer
-var _title_footer: HBoxContainer
 var _title_start_button: Button
 var _mission_label: Label
 var _objective_label: Label
 var _status_label: Label
-var _scores_label: Label
 var _prompt_label: Label
 var _notice_label: Label
-var _map: Control
 var _map_player := Vector2.ZERO
 var _map_target := Vector2.ZERO
 var _has_map_target := false
@@ -93,7 +120,6 @@ var _optional: Node
 var _life: Node
 var _activities: Node
 var _optional_label: Label
-var _map_panel: Control
 var _modal_panel: Control
 var _modal_outer: MarginContainer
 var _modal_margin: MarginContainer
@@ -101,25 +127,27 @@ var _hud_margin: MarginContainer
 var _prompt_panel: PanelContainer
 var _controls_hint: Label
 var _systems: Node
+var _ads: Node
 var _street: RefCounted
 var _world_regions: Array[Dictionary] = []
 var _world_blocks: Array[AABB] = []
 var _world_points: Dictionary = {}
 var _large_map: Control
-var _stamina_bar: ProgressBar
-var _stamina_caption: Label
-var _survival_label: Label
-var _last_survival: String = ""
-var _near_shop: bool = false
-var _settings_return_title: bool = false
+var _stamina_bar: Control
+## 從標題畫面打開的頁面，返回時要回標題，不能掉進還沒開始的街上。
+var _from_title: bool = false
+## 由主程式接上：有沒有可以接著玩的進度。
+var has_save := Callable()
+var _menu_note: PanelContainer
+var _menu_note_label: Label
+var _menu_note_tween: Tween
 var life_panel: RefCounted
 var device_profile: String = "desktop"
 var _world_radius: float = 150.0
 var _navigation_roads: Array[Dictionary] = []
 var _mission_panel: PanelContainer
-var _health_bar: ProgressBar
+var _health_bar: Control
 var _chain: ChainLinks
-var _distance_label: Label
 var _banner: VBoxContainer
 var _banner_kicker: Label
 var _banner_title: Label
@@ -128,19 +156,30 @@ var _toast: Label
 var _combo_label: Label
 var _title_hid_hud: bool = false
 var _dim: ColorRect
+var _hurt_until := 0.0
+var _stamina_full := true
 var _banner_tween: Tween
 var _compact_landscape_touch: bool = false
 var _toast_tween: Tween
 var banner_text: String = ""
 var dialogue_text: String = ""
+var notice_active := false # 有人在講話或系統提示；手機橫向平常收起提示框，這時要打開。
 var toast_text: String = ""
 var _return_footer: HBoxContainer
 var _revisits: Node
 var _start_revisit: Callable
-var _revisit_page := 0
 var fraud_panel: RefCounted
 var investigation_panel: CanvasLayer
 var investigations: RefCounted
+var chapter: RefCounted
+var _enter_chapter: Callable
+
+func bind_chapter(state: RefCounted, enter: Callable) -> void:
+	chapter = state
+	_enter_chapter = enter
+
+func _in_chapter_two() -> bool:
+	return chapter != null and chapter.active
 
 func show_investigations() -> void:
 	if investigation_panel: investigation_panel.open_hub()
@@ -197,19 +236,28 @@ func bind_optional(manager: Node) -> void:
 
 func _refresh_optional() -> void:
 	if not _optional or not _optional_label: return
-	if _activities and _activities.status=="active":
-		_optional_label.text = "%s｜%s" % [_activities.get_active_title(),_activities.get_active_text()]
-	elif _life and _life.status in ["active","choosing","returning","failed"]:
-		_optional_label.text = "%s｜%s\n生活金 %d　攜帶 %d 件" % [_life.get_active_title(),_life.get_active_text(),_life.cash,_life.cargo.size()]
-	elif _optional.status in ["active","failed"]:
-		_optional_label.text = "街坊："+_optional.get_active_text()
-	else:
-		_optional_label.text = "%s｜街坊故事、配送與活動　生活金 %d" % ["配送按鈕" if device_profile in ["phone","tablet"] else "J 街坊生活",_life.cash if _life else 0]
-	if _scores_label: _scores_label.text = _score_text()
+	_optional_label.text = side_text()
+
+
+## 手上那件委託現在要做什麼；沒有就空白，不佔畫面。
+func side_text() -> String:
+	if _activities and _activities.status=="active": return "%s｜%s" % [_activities.get_active_title(),_activities.get_active_text()]
+	if _life and _life.status in ["active","choosing","returning","failed"]: return "%s｜%s" % [str(_life.get_active_title()).replace("第一章：","").replace("第二章：",""),_life.get_active_text()]
+	if _optional and _optional.status in ["active","failed"]: return "%s｜%s" % [str(_optional.get_task(_optional.active_id).get("title","")),_worded(_optional.get_active_text())]
+	return ""
+
 
 func bind_systems(manager: Node, street: RefCounted) -> void:
 	_systems = manager
 	_street = street
+
+func bind_ads(ads: Node) -> void:
+	_ads = ads
+	_ads.changed.connect(refresh_ads)
+
+func refresh_ads() -> void:
+	if _mode == "shop" and page is ShopPage: page.rebuild()
+
 
 func setup_district_map(regions: Array[Dictionary], blocks: Array[AABB], points: Dictionary) -> void:
 	_world_regions = regions.duplicate(true)
@@ -249,23 +297,32 @@ func objective_text() -> String:
 			next_step = "已標兩句，去決定處置。" if count == 2 else "已標 %d／2，去原件找收費句。" % count
 		elif investigations.active == "before_night": next_step = "揭時 %d／3，去核對收據。" % investigations.entry().reveal_steps.count(3)
 		else: next_step = "已釘 %d／3，去核對三人的原話。" % investigations.entry().pins.size()
-		return investigations.definition().title+"\n"+next_step+"\n暫停 → 查證 → 街坊查證簿"
+		return investigations.definition().title+"\n"+next_step+"\n委託簿 → 查證"
 	if investigations and not investigations.street_result().is_empty():
 		var result: Dictionary = investigations.street_result()
-		if not investigations.street_at_source: return "返回來源｜"+result.place+"\n跟隨街區導引，查看處置與留存原件。"
+		if not investigations.street_at_source: return "回去看看｜"+result.place+"\n看看後來怎麼處理的。"
 		return result.heading+"｜"+result.place+"\n"+result.payment+"；留存 %d 份原件。" % result.count+"\n"+result.line
 	if not is_instance_valid(_manager): return ""
+	if _in_chapter_two(): return chapter.objective()
 	var text: String = _manager.get_objective_text()
 	if device_profile in ["phone","tablet"]:
-		text = text.replace("按 E 交談","點互動交談").replace("（Tab）","（點委託）")
+		text = touch_words(text)
 	return text
+
+## 手機、平板沒有鍵盤：文字裡的按鍵一律換成畫面上的黃鍵。
+static func touch_words(text: String) -> String:
+	return text.replace("按 E 交談","靠近後點黃鍵交談").replace("按 E","點黃鍵").replace("（Tab）","")
+
+func _worded(text: String) -> String:
+	return touch_words(text) if device_profile in ["phone","tablet"] else text
 
 func set_expanded_map(radius: float, roads: Array[Dictionary]) -> void:
 	_world_radius = radius
 	_navigation_roads = roads.duplicate(true)
 
-func show_life_phone(category: String = "story", page: int = 0) -> void:
-	if life_panel: life_panel.show_jobs(category,page)
+func show_life_phone(_category: String = "", _page: int = 0) -> void:
+	show_book("now")
+
 
 func show_life_station(id: String) -> void:
 	if life_panel: life_panel.show_station(id)
@@ -274,24 +331,11 @@ func update_world_vehicles(car_position: Vector2, bike_position: Vector2) -> voi
 	_world_points["car"] = car_position
 	_world_points["bicycle"] = bike_position
 
-func update_survival(stamina_value: float, maximum: float, time_value: String, touch_enabled: bool) -> void:
-	if not _systems: return
-	var status: Dictionary = _systems.get_status()
-	var caption: String = "體力 %d／%d　補給金 %d　等級 %d　%s" % [ceili(stamina_value),int(maximum),status["credits"],status["rank"],time_value]
-	if caption != _last_survival:
-		_last_survival = caption
-		_survival_label.text = caption
-	_stamina_bar.max_value = maximum
-	_stamina_bar.value = stamina_value
-	if _stamina_caption:
-		_stamina_caption.text = "體力 %d／%d" % [ceili(stamina_value),int(maximum)]
-		var screen := get_viewport().get_visible_rect().size
-		_stamina_caption.visible = screen.y > screen.x
-		_stamina_bar.visible = _stamina_caption.visible
+func update_survival(stamina_value: float, maximum: float, _time_value: String, touch_enabled: bool) -> void:
+	_stamina_bar.set_ratio(stamina_value/maxf(1.0,maximum))
 	var compact: bool = get_viewport().get_visible_rect().size.x < 750 or get_viewport().get_visible_rect().size.y < 480
-	_prompt_label.add_theme_font_size_override("font_size", 14 if compact and touch_enabled else 19)
-	_prompt_label.max_lines_visible = 2 if compact and touch_enabled else -1
-	_status_label.add_theme_font_size_override("font_size", 11 if compact and touch_enabled else 16)
+	_prompt_label.add_theme_font_size_override("font_size", 15 if compact and touch_enabled else 19)
+	_prompt_label.max_lines_visible = 2 if compact and touch_enabled and not notice_active else -1
 
 
 func _build_ui() -> void:
@@ -301,8 +345,6 @@ func _build_ui() -> void:
 	add_child(_root)
 	var theme := Theme.new()
 	var font_path := "res://assets/fonts/SevenDistrictSansTC-Regular.otf"
-	if not ResourceLoader.exists(font_path):
-		font_path = "res://assets/fonts/NotoSansTC-Regular.ttf"
 	if ResourceLoader.exists(font_path):
 		theme.default_font = load(font_path)
 	else:
@@ -341,21 +383,21 @@ func _build_ui() -> void:
 	top.add_theme_constant_override("separation", 12)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(top)
-	var mission_panel := _panel()
+	_scrim = TextureRect.new()
+	_scrim.name = "TaskScrim"
+	_scrim.texture = Art.ui("scrim")
+	_scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_scrim)
+	_hud.move_child(_scrim,0)
+	var mission_panel := PanelContainer.new()
 	_mission_panel = mission_panel
-	# R1: a narrow card instead of a full-width banner keeps the street visible.
+	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mission_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	mission_panel.custom_minimum_size.x = 430
-	var mission_surface := StyleBoxTexture.new()
-	mission_surface.texture = Art.texture("case-panel")
-	mission_surface.texture_margin_left = 30
-	mission_surface.texture_margin_right = 18
-	mission_surface.texture_margin_top = 18
-	mission_surface.texture_margin_bottom = 18
-	mission_surface.set_content_margin_all(6)
-	mission_panel.add_theme_stylebox_override("panel",mission_surface)
+	mission_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	top.add_child(mission_panel)
-	var mission_column := _padded_column(mission_panel, 6)
+	var mission_column := _padded_column(mission_panel, 2)
 	var header := HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_theme_constant_override("separation", 8)
@@ -365,67 +407,24 @@ func _build_ui() -> void:
 	header.add_child(_mission_label)
 	_chain = ChainLinks.new()
 	_chain.tooltip_text = "斷鏈進度"
+	_chain.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(_chain)
 	_objective_label = _label("", 18)
 	mission_column.add_child(_objective_label)
-	_distance_label = _label("", 14, ACCENT)
-	mission_column.add_child(_distance_label)
-	_scores_label = _label("", 16, MUTED)
-	_scores_label.visible = false
-	mission_column.add_child(_scores_label)
-	_optional_label = _label("", 15, Color("e4c58f"))
+	_optional_label = _label("", 15, Color("ffd98f"))
 	mission_column.add_child(_optional_label)
-	_survival_label = _label("", 12, MUTED)
-	mission_column.add_child(_survival_label)
-	_stamina_bar = ProgressBar.new()
-	_stamina_bar.custom_minimum_size.y = 6
-	_stamina_bar.show_percentage = false
-	_stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stamina_bar.add_theme_stylebox_override("background",_style(Color("3e392e"),Color.TRANSPARENT,1))
-	_stamina_bar.add_theme_stylebox_override("fill",_style(Color("c6bdad"),Color.TRANSPARENT,1))
-	for style_name: String in ["background","fill"]:
-		var bar_style: StyleBoxFlat = _stamina_bar.get_theme_stylebox(style_name) as StyleBoxFlat
-		bar_style.content_margin_top = 0
-		bar_style.content_margin_bottom = 0
-	_health_bar = ProgressBar.new()
+	for words: Label in [_mission_label,_objective_label,_optional_label]:
+		words.add_theme_color_override("font_outline_color",Color(0.02,0.02,0.03,0.85))
+		words.add_theme_constant_override("outline_size",4)
+	# 安全值和體力平常收起來，受傷或在跑才出現。
+	_health_bar = MeterScript.make("bar_red",168)
 	_health_bar.name = "HealthBar"
-	_health_bar.custom_minimum_size.y = 6
-	_health_bar.show_percentage = false
-	_health_bar.max_value = 100
-	_health_bar.value = 100
-	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_health_bar.add_theme_stylebox_override("background",_style(Color("2a2024"),Color.TRANSPARENT,3))
-	_health_bar.add_theme_stylebox_override("fill",_style(Color("e0705a"),Color.TRANSPARENT,3))
-	for style_name: String in ["background","fill"]:
-		var health_style: StyleBoxFlat = _health_bar.get_theme_stylebox(style_name) as StyleBoxFlat
-		health_style.content_margin_top = 0
-		health_style.content_margin_bottom = 0
+	_health_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	mission_column.add_child(_health_bar)
-	_stamina_caption = _label("體力 100／100",12,INK)
-	_hud.add_child(_stamina_caption)
-	_stamina_caption.position = Vector2(16,16)
-	_stamina_caption.size = Vector2(112,20)
-	_hud.add_child(_stamina_bar)
-	_stamina_bar.position = Vector2(16,40)
-	_stamina_bar.size = Vector2(112,6)
-	_stamina_caption.visible = false
-	_health_bar.visible = false
-	_stamina_bar.visible = true
-	var top_spacer := Control.new()
-	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(top_spacer)
-	var map_panel := _panel()
-	_map_panel = map_panel
-	map_panel.custom_minimum_size = Vector2(150, 136)
-	top.add_child(map_panel)
-	var map_column := _padded_column(map_panel, 8)
-	map_column.add_child(_label("街區導航　↑ 北", 14, MUTED))
-	_map = Control.new()
-	_map.custom_minimum_size = Vector2(132, 94)
-	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map.draw.connect(_draw_map)
-	map_column.add_child(_map)
+	_stamina_bar = MeterScript.make("bar_amber",120)
+	_stamina_bar.name = "StaminaBar"
+	_stamina_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mission_column.add_child(_stamina_bar)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -439,10 +438,9 @@ func _build_ui() -> void:
 	_prompt_panel = prompt_panel
 	prompt_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	prompt_panel.custom_minimum_size.x = 560
-	prompt_panel.add_theme_stylebox_override("panel", _style(Color(0.086, 0.094, 0.114, 0.90), Art.KRAFT, 2))
 	column.add_child(prompt_panel)
 	var prompt_column := _padded_column(prompt_panel, 4)
-	_prompt_label = _label("靠近標示物件，按 E 互動。", 19)
+	_prompt_label = _label("靠近後按 E。", 19)
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_column.add_child(_prompt_label)
 	_status_label = _label("", 16, MUTED)
@@ -453,15 +451,13 @@ func _build_ui() -> void:
 		_controls_hint.text = "WASD 移動　右鍵拖曳視角　左鍵攻擊　E 互動　F 上下車　Tab 任務"
 	_controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_column.add_child(_controls_hint)
+	guide = ArrowScript.new()
+	guide.obstacles = _guide_obstacles
+	_hud.add_child(guide)
 	_build_feedback_layer()
 	_overlay = Control.new()
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_overlay)
-	_title_art = Art.image("title-street", 0)
-	_title_art.name = "TitleIllustration"
-	_title_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_title_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.add_child(_title_art)
 	var dim := ColorRect.new()
 	_dim = dim
 	dim.color = Color(0.025, 0.045, 0.065, 0.86)
@@ -499,45 +495,35 @@ func _build_ui() -> void:
 	_modal_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_modal_scroll.add_child(_modal_box)
 	_modal_box.sort_children.connect(_trace_modal_sort)
-	_title_footer = HBoxContainer.new()
-	_title_footer.visible = false
-	_title_footer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_modal_content.add_child(_title_footer)
-	_title_start_button = _button("開始行動",_on_title_start,_title_footer)
-	_title_start_button.name = "TitleStart"
-	_title_start_button.custom_minimum_size.y = 60
-	_title_start_button.add_theme_font_size_override("font_size", 22)
-	_title_start_button.add_theme_color_override("font_color", Color("1b1408"))
-	_title_start_button.add_theme_color_override("font_hover_color", Color("1b1408"))
-	_title_start_button.add_theme_color_override("font_focus_color", Color("1b1408"))
-	_title_start_button.add_theme_color_override("font_pressed_color", Color("1b1408"))
-	_title_start_button.add_theme_stylebox_override("normal", _style(ACCENT, Color("ffe2a3"), 12))
-	_title_start_button.add_theme_stylebox_override("hover", _style(Color("ffd585"), Color.WHITE, 12))
-	_title_start_button.add_theme_stylebox_override("pressed", _style(Color("d9a84c"), Color.WHITE, 12))
-	_title_start_button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, Color.WHITE, 12))
-	Art.skin_button(_title_start_button, true)
 	_return_footer = HBoxContainer.new()
 	_return_footer.add_theme_constant_override("separation",8)
 	_modal_content.add_child(_return_footer)
 	_button("返回",_menu_back,_return_footer).name = "AlwaysBack"
-	_button("繼續行動",_resume,_return_footer).name = "AlwaysResume"
+	_button("回到街上",_resume,_return_footer).name = "AlwaysResume"
+	_menu_note = _panel()
+	_menu_note.name = "MenuNote"
+	_menu_note.add_theme_stylebox_override("panel",_card_style())
+	_menu_note.visible = false
+	_menu_note_label = _label("",16,ACCENT)
+	_menu_note_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_menu_note_label.autowrap_mode = TextServer.AUTOWRAP_OFF # 自己斷行，框才會剛好包住字。
+	_menu_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_note.add_child(_menu_note_label)
+	_overlay.add_child(_menu_note)
 	_overlay.hide()
 	get_viewport().size_changed.connect(_resize_modal)
 	_resize_modal()
 
 
-func _card_style() -> StyleBoxFlat:
-	var style := _style(Color(0.086, 0.094, 0.114, 0.92), Art.KRAFT, 2)
-	style.border_width_left = 4
-	style.border_color = ACCENT
-	return style
+func _card_style() -> StyleBox:
+	return Art.plate("dark",Vector2(16,9),11.0)
 
 
 func _build_feedback_layer() -> void:
 	# A solid caption card sits above the lower controls, clear of world labels.
 	_banner_card = _panel()
 	_banner_card.name = "MissionCaption"
-	_banner_card.add_theme_stylebox_override("panel",_style(Art.CHARCOAL,Art.KRAFT,2))
+	_banner_card.add_theme_stylebox_override("panel",Art.plate("dark",Vector2(18,10),13.0))
 	_hud.add_child(_banner_card)
 	_banner = VBoxContainer.new()
 	_banner.name = "MissionBanner"
@@ -546,6 +532,8 @@ func _build_feedback_layer() -> void:
 	_banner.add_theme_constant_override("separation", 4)
 	_banner_card.modulate.a = 0.0
 	_banner_card.add_child(_banner)
+	# 字還沒照寬度折行之前，高度會被算成好幾倍；折好以後要縮回來，不然整塊鐵牌會蓋住畫面。
+	_banner_card.minimum_size_changed.connect(_fit_banner,CONNECT_DEFERRED)
 	_banner_kicker = _label("", 16, ACCENT)
 	_banner_title = _label("", 40, INK)
 	_banner_line = _label("", 19, Color("d8e4e6"))
@@ -578,16 +566,16 @@ func _build_feedback_layer() -> void:
 	_toast.anchor_bottom = 0.40
 	_toast.modulate.a = 0.0
 	_hud.add_child(_toast)
-	_combo_label = _label("", 30, Color("ffb35c"))
+	_combo_label = _label("", 24, Color("ffb35c"))
 	_combo_label.name = "ComboCounter"
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_combo_label.add_theme_color_override("font_outline_color", Color(0.1, 0.04, 0.0, 0.92))
 	_combo_label.add_theme_constant_override("outline_size", 8)
 	_combo_label.anchor_left = 0.55
 	_combo_label.anchor_right = 1.0
-	_combo_label.anchor_top = 0.48
-	_combo_label.anchor_bottom = 0.48
-	_combo_label.offset_right = -28
+	_combo_label.anchor_top = 0.33
+	_combo_label.anchor_bottom = 0.33
+	_combo_label.offset_right = -150 # 右邊留給「跑」和攻擊鍵
 	_combo_label.modulate.a = 0.0
 	_hud.add_child(_combo_label)
 
@@ -599,27 +587,55 @@ func show_banner(kicker: String, title: String, line: String = "", seconds: floa
 	dialogue_text = line
 	_banner_kicker.text = kicker
 	_banner_title.text = title
-	_banner_line.text = line
 	_banner_line.visible = not line.is_empty()
 	_banner_portrait.visible = not line.is_empty() and line.begins_with("美晴") and get_viewport().get_visible_rect().size.y >= 500
 	var compact: bool = get_viewport().get_visible_rect().size.x < 750
+	# 手機橫拿高度很珍貴：第幾環左上角已經有了，字幕只留標題和台詞。
+	var low: bool = get_viewport().get_visible_rect().size.y < 480
+	_banner_kicker.visible = not low
+	compact = compact or low
 	_banner_title.add_theme_font_size_override("font_size", 18 if compact else 24)
 	_banner_kicker.add_theme_font_size_override("font_size", 13 if compact else 16)
 	_banner_line.add_theme_font_size_override("font_size", 14 if compact else 18)
+	Wrap.write(_banner_line, line)
 	_fit_banner()
+	_banner_words = [kicker, title, line, seconds]
 	if _banner_tween and _banner_tween.is_valid(): _banner_tween.kill()
 	var tween := _banner_card.create_tween()
 	_banner_tween = tween
 	_banner.scale = Vector2.ONE
 	_banner_card.modulate.a = 0.0
+	# 浮字還在就等它收掉再出標題，兩者不會同時在畫面上。
+	var waiting := _toast_remaining()
+	if waiting > 0.0: tween.tween_interval(waiting)
 	tween.tween_property(_banner_card, "modulate:a", 1.0, 0.2)
-	tween.tween_interval(maxf(0.5, seconds))
+	# 台詞越長停越久，讀得完再收。
+	tween.tween_interval(maxf(seconds, 1.4 + line.length() * 0.075))
 	tween.tween_property(_banner_card, "modulate:a", 0.0, 0.3)
+
+
+## 任務標題還在、對話框又長到會碰到它：對話先等，標題收掉再出來。
+func notice_waits() -> bool:
+	return notice_active and _banner_card != null and _banner_card.modulate.a > 0.0 and _prompt_panel.visible and _prompt_panel.get_global_rect().intersects(_banner_card.get_global_rect())
+
+
+const TOAST_SECONDS := 2.08
+var _banner_words: Array = []
+
+func _toast_remaining() -> float:
+	if _toast == null or _toast.modulate.a <= 0.0 or _toast_tween == null or not _toast_tween.is_valid() or not _toast_tween.is_running(): return 0.0
+	return maxf(0.0, TOAST_SECONDS - _toast_tween.get_total_elapsed_time())
 
 
 ## R1: objective-complete pop.
 func show_toast(text: String, color: Color = Color("9fe0b0")) -> void:
 	if _toast == null: return
+	# 標題還沒淡入就又跳浮字：浮字先走，標題重新排隊。
+	var queued: bool = _banner_card != null and _banner_card.modulate.a <= 0.0 and _banner_tween != null and _banner_tween.is_valid() and _banner_tween.is_running()
+	# 標題已經在畫面上就先收掉，換浮字。
+	if _banner_card and _banner_card.modulate.a > 0.0:
+		if _banner_tween and _banner_tween.is_valid(): _banner_tween.kill()
+		_banner_card.modulate.a = 0.0
 	toast_text = text
 	_toast.text = text
 	_toast.add_theme_color_override("font_color", color)
@@ -632,6 +648,7 @@ func show_toast(text: String, color: Color = Color("9fe0b0")) -> void:
 	tween.tween_property(_toast, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_interval(1.4)
 	tween.tween_property(_toast, "modulate:a", 0.0, 0.5)
+	if queued: show_banner(_banner_words[0], _banner_words[1], _banner_words[2], _banner_words[3])
 
 
 func set_combo(count: int) -> void:
@@ -647,26 +664,48 @@ func set_combo(count: int) -> void:
 
 
 func set_chain_progress(broken: int) -> void:
-	if _chain: _chain.set_broken(broken)
+	if _chain:
+		_chain.expanded = _in_chapter_two()
+		_chain.set_broken(broken)
 
 
 func get_chain_progress() -> int:
 	return _chain.broken if _chain else 0
 
 
+## 還有多遠：數字跟著方向箭頭走，小於零代表現在沒有要去的地方。
 func set_target_distance(meters: float) -> void:
-	if _distance_label == null: return
-	var text: String = "" if not is_finite(meters) or meters < 0.0 else ("▶ 目標就在附近" if meters < 4.0 else "▶ 目標 %d 公尺" % int(round(meters)))
-	if _distance_label.text != text: _distance_label.text = text
-	# Short landscape phones rely on the 3D beacon; the card stays clear of 連跑.
-	_distance_label.visible = not text.is_empty() and not _compact_landscape_touch
-	if device_profile in ["phone","tablet"]:
-		var at_result: bool = investigations and investigations.street_at_source and not investigations.street_result().is_empty()
-		_distance_label.visible = not at_result and not _compact_landscape_touch and not text.is_empty()
-		_objective_label.text = objective_text()
+	if guide and (not is_finite(meters) or meters < 0.0): guide.stop()
+	if device_profile in ["phone","tablet"]: _objective_label.text = objective_text()
+
+
+## 箭頭的方向：view 是現在的鏡頭，toward 是照路走的下一個轉彎。
+func aim_guide(view: Camera3D, from: Vector3, toward: Vector3, meters: float) -> void:
+	if guide:
+		guide.hushed = _banner_card != null and _banner_card.modulate.a > 0.05
+		guide.aim(view,from,toward,meters)
+
+
+## 箭頭不能壓到的東西。
+var countdown: Control
+
+func _guide_obstacles() -> Array:
+	var rects: Array = []
+	if _mission_panel and _mission_panel.is_visible_in_tree(): rects.append(_mission_panel.get_global_rect())
+	if _prompt_panel and _prompt_panel.is_visible_in_tree() and _prompt_panel.modulate.a > 0.1: rects.append(_prompt_panel.get_global_rect())
+	if is_instance_valid(touch) and touch.has_method("occupied"): rects.append_array(touch.occupied())
+	# 第二章的倒數和數量也在上緣，箭頭要讓開，不然會被蓋住。
+	if is_instance_valid(countdown) and countdown.is_visible_in_tree(): rects.append(countdown.get_global_rect())
+	return rects
+
+
+func side_cutout() -> float: return insets.x
+func top_cutout() -> float: return insets.y
 
 
 func set_controls_hint_visible(value: bool) -> void:
+	# 手機和平板用觸控操作，不顯示鍵盤說明。
+	value = value and device_profile not in ["phone","tablet"]
 	if _controls_hint and _controls_hint.visible != value and not (get_viewport().get_visible_rect().size.x < 750 or get_viewport().get_visible_rect().size.y < 480):
 		_controls_hint.visible = value
 
@@ -675,49 +714,41 @@ func set_controls_hint_visible(value: bool) -> void:
 func hud_coverage() -> float:
 	var screen := get_viewport().get_visible_rect()
 	var area: float = 0.0
-	for panel: Control in [_mission_panel, _map_panel, _prompt_panel]:
+	for panel: Control in [_mission_panel, _prompt_panel]:
 		if panel and panel.is_visible_in_tree(): area += panel.get_global_rect().intersection(screen).get_area()
 	return area / maxf(1.0, screen.get_area())
 
 
 func _resize_modal() -> void:
 	modal_resize_count += 1
-	if _modal_scroll == null:
-		return
+	if _modal_scroll == null: return
 	var screen := get_viewport().get_visible_rect().size
 	var phone_layout: bool = device_profile=="phone" or screen.x<600 or screen.y<480
 	for side: String in ["left","right","top","bottom"]:
 		_modal_outer.add_theme_constant_override("margin_"+side,8 if phone_layout else 24)
 		_modal_margin.add_theme_constant_override("margin_"+side,12 if phone_layout else 20)
+	if insets.x > 8.0 and screen.x > screen.y:
+		for side: String in ["left","right"]: _modal_outer.add_theme_constant_override("margin_"+side,roundi(insets.x))
 	var map_layout: bool = _mode=="map" and screen.y>=350
-	var title_layout: bool = _mode=="title"
-	# R1: the title footer CTA needs ~160px; give the rest to the key-art text so
-	# short browser canvases do not clip the secondary buttons.
-	_modal_scroll.custom_minimum_size.y = clampf(screen.y - (170.0 if title_layout else 130.0 if map_layout else 150.0),80.0,420.0 if title_layout else 650.0 if map_layout else 460.0)
-	if not title_layout:
-		# Leave a fixed 48px return row outside the scrollable content.
-		var compact_play: bool = _mode in ["map","culture_activity"]
-		_modal_scroll.custom_minimum_size.y = minf(_modal_scroll.custom_minimum_size.y,maxf(60,screen.y-(130 if compact_play and phone_layout else 176 if compact_play else 210)))
-	if _mode in ["pause","revisits","revisit_question","case"]:
-		_modal_scroll.custom_minimum_size.y = minf(310 if _mode == "revisit_question" else 360 if _mode == "revisits" else 228,maxf(80,screen.y-138))
-	if _mode == "pause": _modal_scroll.custom_minimum_size.y = minf(280,maxf(80,screen.y-138))
+	_modal_scroll.custom_minimum_size.y = clampf(screen.y - (130.0 if map_layout else 150.0),80.0,650.0 if map_layout else 460.0)
+	# 捲動區外面固定留一排返回鍵。
+	var compact_play: bool = _mode in ["map","culture_activity"]
+	_modal_scroll.custom_minimum_size.y = minf(_modal_scroll.custom_minimum_size.y,maxf(60,screen.y-(118 if compact_play and phone_layout else 176 if compact_play else 210)))
+	if _mode in ["revisit_question","restart"]: _modal_scroll.custom_minimum_size.y = minf(310,maxf(80,screen.y-138))
+	if _mode == "pause": _modal_scroll.custom_minimum_size.y = minf(286 if phone_layout else 340,maxf(80,screen.y-128))
 	if _mode == "case": _modal_scroll.custom_minimum_size.y = minf(650,maxf(80,screen.y-116))
 	if _mode == "case" and screen.y >= 600:
 		_modal_scroll.custom_minimum_size.y = minf(650,maxf(80,screen.y-170))
-	if _mode == "title" and is_instance_valid(_title_logo):
-		_title_logo.visible = screen.y >= 480
-		_title_logo_plate.visible = _title_logo.visible
-		_title_logo.custom_minimum_size.y = 116 if screen.y >= 600 else 54 if screen.y >= 480 else 0
 	_modal_box.add_theme_constant_override("separation",6 if screen.y < 500 else 10)
 	_modal_scroll.custom_minimum_size.x = clampf(screen.x - 132.0, 180.0, 660.0)
 	_modal_panel.custom_minimum_size.x = clampf(screen.x - 64.0, 230.0, 700.0)
-	if device_profile in ["tablet","desktop"] and _mode in ["life","life_station"]:
+	if device_profile in ["tablet","desktop"] and _mode == "life_station":
 		var width: float = clampf(screen.x-90.0,250.0,980.0 if device_profile=="tablet" else 1100.0)
 		_modal_panel.custom_minimum_size.x = width
 		_modal_scroll.custom_minimum_size.x = maxf(180,width-50)
 	elif device_profile=="phone":
-		_modal_panel.custom_minimum_size.x = clampf(screen.x-16,180,650)
-		_modal_scroll.custom_minimum_size.x = clampf(screen.x-64,132,602)
+		_modal_panel.custom_minimum_size.x = clampf(screen.x-16-insets.x*2.0,180,680)
+		_modal_scroll.custom_minimum_size.x = clampf(screen.x-64-insets.x*2.0,132,632)
 	if device_profile == "tablet" and _mode == "case" and screen.x >= 700 and screen.y >= 600:
 		var width := minf(screen.x * 0.88, 1180.0)
 		_modal_panel.custom_minimum_size.x = width
@@ -731,34 +762,31 @@ func _resize_modal() -> void:
 			_modal_scroll.custom_minimum_size.y = maxf(60,_modal_scroll.custom_minimum_size.y-28)
 	var compact: bool = screen.x < 750 or screen.y < 480
 	var touch_layout: bool = device_profile in ["phone","tablet"]
-	_chain.custom_minimum_size = Vector2(110,16)
+	var portrait := screen.y > screen.x
+	_chain.custom_minimum_size = Vector2(92,18) if compact else Vector2(132,24)
 	_prompt_panel.visible = not (touch_layout and screen.y<480)
-	_status_label.visible = not (touch_layout and compact)
-	_map_panel.visible = not compact
+	_status_label.visible = not touch_layout
 	_controls_hint.visible = not compact and not touch_layout
-	_mission_label.visible = not touch_layout
-	if touch_layout: _map_panel.visible = false
-	_scores_label.visible = false
-	# Short landscape phones: keep the card to title/objective/bars so it clears
-	# the left-edge sprint toggle; the jobs line stays reachable via 配送.
-	_optional_label.visible = not touch_layout or (_optional and _optional.status in ["active","failed"]) or (_life and _life.status in ["active","choosing","returning","failed"])
-	_survival_label.visible = not touch_layout
-	_compact_landscape_touch = touch_layout and compact and screen.y <= screen.x
-	if _compact_landscape_touch and _distance_label: _distance_label.visible = false
-	if _mission_panel:
-		_mission_panel.custom_minimum_size.x = clampf(screen.x * 0.34, 260.0, 470.0) if not (touch_layout and screen.y > screen.x) else clampf(screen.x - 32.0, 240.0, 470.0)
-		if touch_layout and screen.y <= screen.x: _mission_panel.custom_minimum_size.x = clampf(screen.x * 0.5, 260.0, 440.0)
-		if touch_layout and screen.y <= screen.x: _optional_label.visible = false
-	if _prompt_panel:
-		_prompt_panel.custom_minimum_size.x = clampf(screen.x * 0.46, 280.0, 620.0) if not (touch_layout and screen.y > screen.x) else clampf(screen.x - 32.0, 240.0, 620.0)
-	# Touch layouts keep the command buttons outside the HUD cards.
+	_compact_landscape_touch = touch_layout and compact and not portrait
+	# 任務文字直接壓在畫面上，後面只有一層淡淡的暗角。左邊讓開瀏海。
+	var commands := 0.0
+	if touch_layout and is_instance_valid(touch) and touch.panels.size() == 3: commands = touch.panels[2].size.x + 16.0
+	var left := maxf(16.0,insets.x if not portrait else 0.0)
+	_hud_margin.add_theme_constant_override("margin_left",roundi(left))
+	_mission_panel.custom_minimum_size.x = clampf(screen.x*0.36,250.0,470.0)
+	if touch_layout: _mission_panel.custom_minimum_size.x = clampf(screen.x-32.0,240.0,470.0) if portrait else clampf(screen.x*0.42,250.0,minf(440.0,screen.x-left-commands-110.0))
+	_scrim.size = Vector2(left+_mission_panel.custom_minimum_size.x*1.35,190 if compact else 230)
+	# 平板橫向靠右排，讓開左下的搖桿和跑步鍵。
+	_prompt_panel.size_flags_horizontal = Control.SIZE_SHRINK_END if touch_layout and not portrait else Control.SIZE_SHRINK_CENTER
+	_prompt_panel.custom_minimum_size.x = clampf(screen.x * 0.46, 280.0, 620.0) if not (touch_layout and portrait) else clampf(screen.x - 32.0, 240.0, 620.0)
+	if touch_layout and device_profile == "phone" and not portrait: _prompt_panel.custom_minimum_size.x = clampf(screen.x-150.0-270.0-insets.x*2.0,200.0,420.0)
 	var phone_pads: bool = device_profile == "phone"
-	_hud_margin.add_theme_constant_override("margin_top", (78 if phone_pads else 100) if touch_layout and screen.y > screen.x else 16)
-	_hud_margin.add_theme_constant_override("margin_bottom", (236 if phone_pads else 300) if touch_layout and screen.y > screen.x else 16)
-	_hud_margin.add_theme_constant_override("margin_right", (200 if phone_pads else 252) if touch_layout and screen.y <= screen.x else 16)
-	_mission_label.add_theme_font_size_override("font_size", 16 if compact else 20)
-	_objective_label.add_theme_font_size_override("font_size", 14 if compact else 18)
-	_optional_label.add_theme_font_size_override("font_size", 14 if compact else 15)
+	_hud_margin.add_theme_constant_override("margin_top", roundi((74.0 if phone_pads else 100.0)+insets.y) if touch_layout and portrait else 12)
+	_hud_margin.add_theme_constant_override("margin_bottom", (236 if phone_pads else 300) if touch_layout and portrait else 34 if touch_layout else 16)
+	_hud_margin.add_theme_constant_override("margin_right", roundi(insets.x)+(270 if phone_pads else 330) if touch_layout and not portrait else 16)
+	_mission_label.add_theme_font_size_override("font_size", 14 if compact else 18)
+	_objective_label.add_theme_font_size_override("font_size", 17 if compact else 20)
+	_optional_label.add_theme_font_size_override("font_size", 14 if compact else 16)
 	_fit_banner()
 
 
@@ -767,29 +795,21 @@ func _fit_banner() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	var touch := device_profile in ["phone","tablet"]
 	var portrait := screen.y > screen.x
-	var clearance := (300.0 if device_profile == "phone" else 370.0) if touch and portrait else 100.0
-	var width := minf(screen.x - (232.0 if touch and not portrait else 32.0), 840.0)
-	_banner_card.position = Vector2(16 if touch and not portrait else (screen.x - width) * 0.5, screen.y - clearance - 142.0)
-	_banner_card.size = Vector2(width, 142)
-
-
-func _style(fill: Color, border: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(mini(radius, 2))
-	style.border_width_left = 3
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	return style
+	var short := touch and not portrait and screen.y < 480
+	var tall := 64.0 if short else 142.0
+	var clearance := (312.0 if device_profile == "phone" else 382.0) if touch and portrait else 93.0 if short else 158.0 if touch else 100.0
+	# 觸控橫向時從搖桿右邊開始排，台詞不會壓在搖桿下面。
+	var stick := (150.0 if device_profile == "phone" else 230.0) if touch and not portrait else 0.0
+	var width := minf(screen.x - (232.0 + stick if touch and not portrait else 32.0), 840.0)
+	_banner_card.position = Vector2(16 + stick if touch and not portrait else (screen.x - width) * 0.5, screen.y - clearance - tall)
+	_banner_card.grow_vertical = Control.GROW_DIRECTION_BEGIN # 台詞兩行時往上長，不往下蓋到按鈕。
+	_banner_card.size = Vector2(width, tall)
+	_banner_card.position.y = screen.y - clearance - _banner_card.size.y
 
 
 func _panel() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _style(Color(0.086, 0.094, 0.114, 0.97), Art.KRAFT, 2))
+	panel.add_theme_stylebox_override("panel", Art.plate("dark",Vector2(12,9),14.0))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return panel
 
@@ -825,55 +845,109 @@ func _button(text: String, callback: Callable, parent: Node = null) -> Button:
 	button.tooltip_text = text
 	button.custom_minimum_size = Vector2(0, 48)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(func() -> void: ui_sound.emit("ui"))
 	button.pressed.connect(callback)
 	(parent if parent != null else _modal_box).add_child(button)
 	return button
 
 
+func _saved_game() -> bool:
+	return has_save.is_valid() and bool(has_save.call())
+
+
 func _on_title_start() -> void:
+	# 有進度時，最大顆的按鈕是接著玩；要從頭來得按「重新開始」再確認一次。
+	if _saved_game(): load_requested.emit()
+	else: _start_from_title()
+
+
+func _start_from_title() -> void:
 	hide_menus()
 	# Root shows the cold-open story when it listens; standalone HUDs start directly.
 	if story_start_requested.get_connections().is_empty(): new_game_requested.emit()
 	else: story_start_requested.emit()
 
 
-func _open(mode: String, heading: String, subtitle: String) -> void:
-	if _overlay == null:
+## 換成整頁畫面。原本的小卡收起來，返回鍵和暫停規則都一樣。
+# 記住換頁手指放的位置，從新頁第一幀計時。同一個地方連點才擋。
+func guard_transition() -> void:
+	if Time.get_ticks_msec() - _last_down > 2200 or not _down_at.is_finite(): return
+	_avoid_at = _down_at
+	_block_serial += 1
+	_until = Time.get_ticks_msec()+5000
+	var serial := _block_serial
+	if DisplayServer.get_name() == "headless":
+		await get_tree().process_frame
+	else:
+		await RenderingServer.frame_post_draw
+	if serial == _block_serial: _until = Time.get_ticks_msec()+550
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventScreenTouch and not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT): return
+	var finger: int = event.index if event is InputEventScreenTouch else -1
+	if not event.pressed:
+		if finger == _ignored_finger:
+			_ignored_finger = -999
+			get_viewport().set_input_as_handled()
 		return
+	var pos: Vector2 = event.position
+	if _mode in ["shop","crew","recovery"] and Time.get_ticks_msec() < _until and pos.distance_to(_avoid_at) < 33.0:
+		_ignored_finger = finger
+		get_viewport().set_input_as_handled()
+		return
+	_down_at = pos
+	_last_down = Time.get_ticks_msec()
+
+func _open_page(mode: String, control: Control) -> void:
+	_open(mode,"","")
+	_modal_outer.visible = false
+	page = control
+	control.setup(self)
+	_overlay.add_child(control)
+	_overlay.move_child(control,1)
+
+
+func _close_page() -> void:
+	if is_instance_valid(page):
+		page.get_parent().remove_child(page)
+		page.queue_free()
+	page = null
+	if _modal_outer: _modal_outer.visible = true
+
+
+func _open(mode: String, heading: String, subtitle: String) -> void:
+	if _overlay == null: return
+	_close_page()
+	_from_title = mode == "title" or (_from_title and mode in ["settings","restart","saves"])
 	_mode = mode
+	if mode in ["shop","crew","recovery"]: guard_transition()
+	# 離開車店就取消還在準備的廣告，不會在別的畫面突然播放。
+	if _ads and mode != "shop": _ads.cancel()
 	# Auto scrollbars change the wrapping width. Near a page-height threshold,
 	# Godot 4.7 can alternate between both widths in the same message-queue flush.
 	# Reserve a constant gutter before adding any case text or artwork.
 	_modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS if mode == "case" else ScrollContainer.SCROLL_MODE_AUTO
 	# Keep the stable gutter required by R4.1 while suppressing system chrome.
 	_modal_scroll.get_v_scroll_bar().self_modulate = Color.TRANSPARENT if mode == "case" else Color.WHITE
-	_title_footer.visible = mode=="title"
-	_title_art.visible = mode=="title"
-	_return_footer.visible = mode!="title"
+	_return_footer.visible = mode != "pause" # 暫停頁最上面那顆就是回去，不放第二顆
 	_return_footer.get_child(0).visible = true
 	var gate: Node = _modal_content.get_node_or_null("CaseGateReason")
 	if gate: gate.visible = false
-	_return_footer.get_child(1).visible = not _settings_return_title or mode != "settings"
-	# R1: the title is a key-art screen. The gameplay HUD stays hidden behind it
-	# and the street remains visible through a lighter veil.
-	if mode == "title":
-		if _hud.visible: _title_hid_hud = true
-		_hud.visible = false
-	elif _title_hid_hud:
-		_title_hid_hud = false
-		_hud.visible = true
-	if _dim: _dim.color = Color(0.086, 0.094, 0.114, 0.10) if mode == "title" else Color("16181d") if mode == "case" else Color(0.086, 0.094, 0.114, 0.84)
-	if mode == "case": _hud.visible = false
+	_return_footer.get_child(1).visible = not _from_title and mode != "pause"
+	var whole := mode in ["title","book","shop","saves","case","crew"]
+	_title_hid_hud = whole
+	_hud.visible = not whole
+	if _dim: _dim.color = Color.TRANSPARENT if mode in ["title","shop","book","saves","crew"] else Color("16181d") if mode == "case" else Color(0.03, 0.03, 0.045, 0.72)
 	var binding: Node = _modal_panel.get_node_or_null("DossierBinding")
 	if binding: binding.visible = mode == "case"
-	if _modal_panel: _modal_panel.add_theme_stylebox_override("panel", _style(Color(0.086, 0.094, 0.114, 0.82), Art.KRAFT, 2) if mode == "title" else _style(Color(0.086, 0.094, 0.114, 0.97), Art.KRAFT, 2))
+	_modal_panel.add_theme_stylebox_override("panel", Art.plate("dark",Vector2(12,9),16.0))
 	_resize_modal()
 	for child: Node in _modal_box.get_children():
 		_modal_box.remove_child(child)
 		child.queue_free()
 	if not heading.is_empty(): _modal_box.add_child(_label(heading, 22 if get_viewport().get_visible_rect().size.y < 500 else 28, ACCENT))
 	# Existing life/activity panels address the subtitle at child 1, even when empty.
-	if not subtitle.is_empty() or mode not in ["pause","revisits","case"]: _modal_box.add_child(_label(subtitle, 16))
+	if not subtitle.is_empty() or mode not in ["pause","case"]: _modal_box.add_child(_label(subtitle, 16))
 	_overlay.show()
 	get_tree().paused = true
 	menu_opened.emit()
@@ -882,13 +956,14 @@ func _open(mode: String, heading: String, subtitle: String) -> void:
 
 
 func hide_menus() -> void:
+	_close_page()
 	_mode = ""
-	_hud.visible = true
-	if _title_hid_hud and _hud:
-		_title_hid_hud = false
-		_hud.visible = true
-	if _overlay != null:
-		_overlay.hide()
+	_from_title = false
+	if _menu_note: _menu_note.visible = false
+	if _ads: _ads.cancel()
+	_title_hid_hud = false
+	if _hud: _hud.visible = true
+	if _overlay != null: _overlay.hide()
 	get_tree().paused = false
 
 
@@ -905,115 +980,131 @@ func get_menu_mode() -> String:
 	return _mode
 
 
+## R11: iOS apps must not offer their own quit, and a Web tab cannot be closed
+## by the game; only desktop builds keep the quit buttons.
+static func quit_allowed(features: Array = []) -> bool:
+	var active: Array = features.duplicate()
+	if active.is_empty():
+		for feature: String in ["ios","android","mobile","web"]:
+			if OS.has_feature(feature): active.append(feature)
+	for feature: Variant in active:
+		if str(feature) in ["ios","android","mobile","web"]: return false
+	return true
+
 func show_title() -> void:
-	_open("title", "", "")
-	for child: Node in _modal_box.get_children():
-		_modal_box.remove_child(child)
-		child.queue_free()
-	var screen := get_viewport().get_visible_rect().size
-	_title_logo = Art.image("title-logo", 116 if screen.y >= 600 else 54 if screen.y >= 480 else 0)
-	_title_logo.visible = screen.y >= 480
-	_title_logo_plate = PanelContainer.new()
-	_title_logo_plate.name = "LogoPaperBacking"
-	_title_logo_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title_logo_plate.add_theme_stylebox_override("panel",Art.paper())
-	_title_logo_plate.visible = _title_logo.visible
-	_title_logo_plate.add_child(_title_logo)
-	_modal_box.add_child(_title_logo_plate)
-	var compact: bool = get_viewport().get_visible_rect().size.x < 600 or get_viewport().get_visible_rect().size.y < 600
-	var heading := _label("七期：斷鏈行動", 19 if compact else 28, INK)
-	_modal_box.add_child(heading)
-	_modal_box.add_child(_label("案卷 01／第一章｜出金保證金", 13, ACCENT))
-	_modal_box.add_child(_label("留住說詞，找出矛盾。", 19, INK))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	_modal_box.add_child(row)
-	_button("讀取存檔", func() -> void: load_requested.emit(), row)
-	_button("設定",show_settings, row)
-	_button("離開", func() -> void: quit_requested.emit(), row)
-	_modal_box.add_child(_label("三十八萬存款，消失在假投資群組。\n保存訊息 → 車店核對 → 連結證物", 13 if screen.y < 480 else 16, INK))
-	if get_viewport().get_visible_rect().size.y >= 600:
-		_modal_box.add_child(_label("人物、公司與地點均為虛構。本版為第一章切片。", 13, MUTED))
-	_title_start_button.grab_focus()
-	_resize_modal.call_deferred()
+	var title: Control = TitleScript.new()
+	title.saved = _saved_game()
+	if save_card.is_valid(): title.card = save_card.call()
+	_open_page("title",title)
+	title.rebuild()
+	_title_start_button = title.start_button
 
 
-func show_pause(page: int = 0) -> void:
+## 暫停：八個以內，最亮的是回到街上。每件事只在這裡有一個入口。
+func show_pause(_page: int = 0) -> void:
 	if investigation_panel: investigation_panel.dismiss()
 	_open("pause", "暫停", "")
-	var tabs := HBoxContainer.new()
-	_modal_box.add_child(tabs)
-	for index: int in 4:
-		_button(["行動","進度","其他","查證"][index],show_pause.bind(index),tabs)
+	var back_to_street := _button("繼續",_resume)
+	Art.skin_button(back_to_street,true)
+	back_to_street.custom_minimum_size.y = 56
+	back_to_street.add_theme_font_size_override("font_size",21)
 	var grid := GridContainer.new()
-	grid.columns = 3 if page == 2 else 2
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 620 else 2
 	grid.add_theme_constant_override("h_separation",8)
-	grid.add_theme_constant_override("v_separation",6)
+	grid.add_theme_constant_override("v_separation",8)
 	_modal_box.add_child(grid)
-	if page == 0:
-		_button("反詐案卷",show_fraud_case,grid)
-		_button("章節回訪",show_revisits,grid)
-		_button("街區地圖",show_district_map,grid)
-		_button("配送與生活",func() -> void: life_requested.emit(),grid)
-	elif page == 1:
-		_button("儲存進度",func() -> void: save_requested.emit(),grid)
-		_button("讀取存檔",func() -> void: load_requested.emit(),grid)
-		_button("重試目前任務",func() -> void: hide_menus(); retry_requested.emit(),grid)
-		_button("街坊委託與活動",show_optional_phone,grid)
-	elif page == 3:
-		if investigation_panel: _button("街坊查證簿・三宗新案",show_investigations,grid)
-	else:
-		_button("畫面與操作設定",show_settings,grid)
-		_button("補給與挑戰",func() -> void: supplies_requested.emit(),grid)
-		_button("重新開始",func() -> void: hide_menus(); new_game_requested.emit(),grid)
-		_button("離開遊戲",func() -> void: quit_requested.emit(),grid)
-		_button("視角向左",func() -> void: camera_requested.emit(-0.25),grid)
-		_button("視角向右",func() -> void: camera_requested.emit(0.25),grid)
-	_focus_first_button()
+	_button("委託簿",show_book,grid)
+	_button("地圖",show_district_map,grid)
+	_button("美晴車店",func() -> void: supplies_requested.emit(),grid)
+	_button("這一段重來",func() -> void: hide_menus(); retry_requested.emit(),grid)
+	_button("存檔與換手機",show_saves,grid)
+	_button("設定",show_settings,grid)
+	if crew_host: _button("車店據點",show_crew,grid).name = "CrewDesk"
+	if quit_allowed(): _button("離開遊戲",func() -> void: quit_requested.emit(),grid)
+	back_to_street.grab_focus()
+
+
+## 街坊委託簿：所有支線只有這一個入口。
+func show_book(group: String = "", key: String = "") -> void:
+	if commissions == null: return
+	var book: Control = BookScript.new()
+	book.catalog = commissions
+	_open_page("book",book)
+	book.open(group,key)
+
+
+func show_crew(location: String = "shop") -> void:
+	if not is_instance_valid(crew_host): return
+	var desk := preload("res://scripts/ui/crew_page.gd").new()
+	desk.game = crew_host
+	desk.location = location
+	_open_page("crew",desk)
+
+
+func show_recovery(tuned: bool, adjust: Callable) -> void:
+	_open("recovery","先喘口氣","體力已恢復。等對方揮拳再架開，趁他失去平衡抓摔。")
+	var retry := _button("再試一次",_resume)
+	Art.skin_button(retry,true)
+	if not tuned and crew_host.player.maximum_stamina < 120.0:
+		_button("免費調整背帶，增加體力",adjust).name = "Refit"
+	_button("去車店整備",func() -> void: supplies_requested.emit())
+	retry.grab_focus()
+
+
+func show_shop(near: bool = false, hurt: bool = false) -> void:
+	if purse == null: return
+	var shop: Control = ShopScript.new()
+	shop.purse = purse
+	shop.wardrobe = wardrobe
+	shop.systems = _systems
+	shop.ads = _ads
+	shop.near = near
+	shop.hurt = hurt
+	shop.heal = heal
+	_open_page("shop",shop)
+	shop.open()
+
+
+func show_saves(mode: String = "home") -> void:
+	var saves: Control = SaveScriptPage.new()
+	saves.export_code = export_code
+	saves.accept = accept_code
+	saves.current = save_card
+	saves.playing = not _from_title
+	_open_page("saves",saves)
+	saves.open(mode)
+
+
+## 只有一份存檔，重新開始會蓋掉它，所以一定先問。
+func show_restart() -> void:
+	_open("restart","重新開始？","會從第一章開頭重新玩，現在這份進度會被新的蓋掉。買過的外觀、三種解法的最佳評價和回訪後記會留著。")
+	_button("從第一章重新玩",func() -> void:
+		if _from_title: _start_from_title()
+		else:
+			hide_menus()
+			new_game_requested.emit())
+	_button("先不要",_menu_back)
+
 
 func _menu_back() -> void:
+	if is_instance_valid(page) and page.back(): return
 	if _mode == "case" and fraud_panel and fraud_panel.case.stage == 2 and fraud_panel.case.selected_claim >= 0:
-		fraud_panel.case.selected_claim = -1
+		fraud_panel.case.clear_claim()
 		show_fraud_case()
-	elif _mode == "settings" and _settings_return_title: show_title()
+	elif _from_title: show_title()
 	elif _mode == "pause": _resume()
+	elif _mode in ["case","revisit_question"]: show_book("case" if _mode == "case" else "ask")
 	else: show_pause()
+
 
 func bind_revisits(manager: Node, start_callback: Callable) -> void:
 	_revisits = manager
 	_start_revisit = start_callback
 	_revisits.updated.connect(_refresh_mission)
 
-func show_revisits(page: int = -1) -> void:
-	if not _revisits: return
-	_revisit_page = _revisits.recommended() if page < 0 else clampi(page,0,2)
-	var route: Dictionary = _revisits.ROUTES[_revisit_page]
-	_open("revisits","回訪 %d／3｜後記 %d／3" % [_revisit_page+1,_revisits.records.size()],"")
-	_modal_box.add_child(_label(route["title"],20,ACCENT))
-	_modal_box.add_child(_label(route["brief"],15))
-	var entry: Dictionary = _revisits.records.get(route["id"],{})
-	var summary := "三站走訪・可隨時暫停"
-	if not entry.is_empty(): summary = "%d 次完成・最佳 %d 秒" % [entry["runs"],ceili(entry["best_seconds"])]
-	if _revisit_page == _revisits.recommended(): summary += "・今日推薦"
-	_modal_box.add_child(_label(summary,14,MUTED))
-	if _revisits.active >= 0:
-		_button("放下回訪，恢復主線導引",func() -> void: _revisits.cancel(); _refresh_mission(); _resume())
-	elif _revisits.unlocked(_revisit_page):
-		_button("再走一趟" if not entry.is_empty() else "接下回訪",func() -> void: _start_revisit.call(_revisit_page))
-	else:
-		_modal_box.add_child(_label("完成前一份回訪後解鎖",16,ACCENT))
-	var row := HBoxContainer.new()
-	_modal_box.add_child(row)
-	_button("← 上一份",show_revisits.bind(posmod(_revisit_page-1,3)),row)
-	_button("下一份 →",show_revisits.bind((_revisit_page+1)%3),row)
-	if not entry.is_empty(): _button("閱讀後記",show_revisit_note.bind(_revisit_page),row)
-	if _revisit_page == 1 and investigation_panel:
-		_button("新查證｜晚班之前的收據",func() -> void: hide_menus(); investigation_panel.open_case("before_night"))
+func show_revisits(_page: int = -1) -> void:
+	show_book("ask","revisit:%d" % (_revisits.active if _revisits and _revisits.active >= 0 else maxi(0,_page)))
 
-func show_revisit_note(page: int) -> void:
-	if not _revisits or page < 0 or page > 2 or not _revisits.records.has(_revisits.ROUTES[page]["id"]): return
-	_open("revisit_note",_revisits.ROUTES[page]["title"],_revisits.ROUTES[page]["note"])
-	_button("回訪清單",show_revisits.bind(page))
 
 func show_revisit_question() -> void:
 	if not _revisits or not _revisits.awaiting_answer: return
@@ -1030,112 +1121,55 @@ func _answer_revisit(choice: int) -> void:
 		show_toast("再讀一次線索，可以重選")
 
 
+## 前站總開關：這一環怎麼動手，三選一。平常沒有要選的，就打開委託簿。
 func show_phone() -> void:
-	var title := _player_mission_title() if is_instance_valid(_manager) else "任務手機"
-	var objective := objective_text() if is_instance_valid(_manager) else "先開始新遊戲。"
-	_open("phone", title, objective)
-	if fraud_panel: _button("反詐案卷",show_fraud_case)
-	if is_instance_valid(_manager):
-		var mission: Dictionary = _manager.get_current_mission()
-		_modal_box.add_child(_label(str(mission.get("dialogue", "")), 18, MUTED))
-		var optional: Dictionary = mission.get("optional", {})
-		if not optional.is_empty():
-			_modal_box.add_child(_label(str(optional.get("text", "")), 16, MUTED))
-		if int(_manager.mission_index) == 4 and not bool(_manager.chapter_complete):
-			_modal_box.add_child(_label("本次行動的解法", 21, ACCENT))
-			for choice: String in ["smash", "evidence", "rescue"]:
-				var captions := {"smash":"破壞：砸毀三個營運設備", "evidence":"蒐證：保存兩份紀錄，再停用裝置", "rescue":"救援：多帶兩人到安全點，再停用裝置"}
-				_button(captions[choice], _select_branch.bind(choice))
-		_modal_box.add_child(_label(_score_text(), 17, MUTED))
-		if not str(_manager.notice).is_empty():
-			_modal_box.add_child(_label(str(_manager.notice), 16, ACCENT))
-	_button("街坊委託／活動／相簿", show_optional_phone)
-	_button("台灣生活／外送／取貨",func() -> void: life_requested.emit())
-	_button("街區地圖",show_district_map)
-	_button("補給與街區挑戰",func() -> void: supplies_requested.emit())
-	_button("收起手機，繼續行動", _resume)
-	_focus_first_button()
-
-func show_optional_phone(category: String = "side", page: int = 0) -> void:
-	if not _optional:
-		show_phone()
+	if not is_instance_valid(_manager) or int(_manager.mission_index) != 4 or bool(_manager.chapter_complete):
+		show_book()
 		return
-	_open("optional", "街坊委託與街頭活動", _optional.get_active_text())
-	if _revisits: _button("章節回訪／人物後記",show_revisits)
-	var categories := HBoxContainer.new()
-	categories.add_theme_constant_override("separation", 8)
-	_modal_box.add_child(categories)
-	_button("6份街坊委託", func() -> void: show_optional_phone("side", 0), categories)
-	_button("4種活動／相簿", func() -> void: show_optional_phone("activity", 0), categories)
-	var entries: Array = []
-	for entry: Dictionary in _optional.get_menu_entries():
-		if entry["type"] == category: entries.append(entry)
-	var pages: int = maxi(1, ceili(float(entries.size()) / 2.0))
-	page = clampi(page, 0, pages - 1)
-	for index: int in range(page * 2, mini(page * 2 + 2, entries.size())):
-		var item: Dictionary = entries[index]
-		var title: String = String(item["title"]) + ("｜已完成" if item["completed"] else "")
-		_button(title, _choose_optional.bind(String(item["id"])))
-		_modal_box.add_child(_label(String(item["summary"]), 14, MUTED))
-	var navigation := HBoxContainer.new()
-	navigation.add_theme_constant_override("separation", 8)
-	_modal_box.add_child(navigation)
-	_button("←前頁", func() -> void: show_optional_phone(category, page - 1), navigation)
-	_button("下一頁→", func() -> void: show_optional_phone(category, page + 1), navigation)
-	if _optional.status == "active":
-		_button("先放下目前委託", func() -> void: optional_cancelled.emit())
-	_modal_box.add_child(_label("委託零件券 %d｜相簿 %d／8｜成就 %d" % [_optional.wallet, _optional.collected_points.size(), _optional.achievements.size()], 14, MUTED))
-	_button("主線手機", show_phone)
-	_button("收起手機，繼續行動", _resume)
+	_open("phone","怎麼動手？",str(_manager.get_current_mission().get("dialogue","")))
+	var captions := {"smash":"砸設備｜少一隊巡邏，貨車會提早開走", "evidence":"留證｜收兩份紀錄再斷電，能認出目標貨車", "rescue":"救人｜多救兩人再斷電，能走西側小門"}
+	for choice: String in ["smash", "evidence", "rescue"]:
+		var option := _button(captions[choice], _select_branch.bind(choice))
+		option.custom_minimum_size.y = 56
+		if _manager.branch == choice: Art.skin_button(option,true)
+	_modal_box.add_child(_label("動手前還能改。開始後，想換得重來這一段。",14,MUTED))
 	_focus_first_button()
 
-func _choose_optional(id: String) -> void:
-	optional_selected.emit(id)
+
+func show_optional_phone(category: String = "", _page: int = 0) -> void:
+	show_book("play" if category == "activity" else "ask" if category == "side" else "")
+
 
 func show_systems(near_shop: bool = false) -> void:
-	if not _systems: return
-	_near_shop = near_shop
-	var status: Dictionary = _systems.get_status()
-	_open("systems","街區補給與成長","%s｜等級 %d　經驗 %d　補給金 %d" % [status["rank_name"],status["rank"],status["xp"],status["credits"]])
-	_modal_box.add_child(_label("到美晴車店的補給台購買；補給金由街區挑戰取得，與任務零件券分開。" if not near_shop else "已在補給台附近。急救補給會恢復生命，整備可改善體力、工具與自行車。",15,MUTED))
-	if not str(_systems.last_notice).is_empty():
-		_modal_box.add_child(_label(str(_systems.last_notice),15,ACCENT))
-	for offer: Dictionary in _systems.get_offers():
-		var caption: String = "%s｜%d 補給金" % [offer["title"],offer["cost"]]
-		if offer["sold_out"]: caption += "（已領取）"
-		elif not offer["unlocked"]: caption += "（等級 %d 解鎖）" % offer["unlock_rank"]
-		var item: Button = _button(caption,func() -> void: purchase_requested.emit(str(offer["id"])))
-		item.disabled = not near_shop or not offer["available"]
-		_modal_box.add_child(_label(str(offer["description"]),14,MUTED))
-	_modal_box.add_child(_label("街區挑戰",21,ACCENT))
-	for challenge: Dictionary in _systems.get_challenges():
-		_modal_box.add_child(_label("%s　%d／%d %s%s" % [challenge["title"],floori(float(challenge["progress"])),int(challenge["goal"]),challenge["unit"]," ✓" if challenge["completed"] else ""],16))
-		_modal_box.add_child(_label("%s　獎勵 %d 補給金／%d XP" % [challenge["description"],challenge["reward_credits"],challenge["reward_xp"]],14,MUTED))
-	var journal: Array = _systems.get_journal()
-	if not journal.is_empty():
-		_modal_box.add_child(_label("最近紀錄",18,ACCENT))
-		for index: int in range(maxi(0,journal.size()-4),journal.size()):
-			_modal_box.add_child(_label(str(journal[index].get("text",journal[index].get("message",""))),13,MUTED))
-	if not near_shop:
-		_button("在地圖標示補給台",func() -> void: waypoint_selected.emit(Vector2(-58,57)); show_district_map())
-	_button("繼續行動",_resume)
-	_focus_first_button()
+	show_shop(near_shop)
+
+
+var route_points := PackedVector2Array()
+var map_facing := 0.0
 
 func show_district_map() -> void:
-	_open("map","七期街區地圖","白點是你，黃點是任務。點地圖放置自訂目的地；街區範圍為 %d × %d 公尺。" % [int(_world_radius*2),int(_world_radius*2)])
-	if get_viewport().get_visible_rect().size.y<480:
-		(_modal_box.get_child(0) as Label).add_theme_font_size_override("font_size",22)
-		(_modal_box.get_child(1) as Label).add_theme_font_size_override("font_size",13)
+	_open("map","地圖","")
+	var short: bool = get_viewport().get_visible_rect().size.y < 480
+	var holder: BoxContainer = HBoxContainer.new() if short else VBoxContainer.new()
+	holder.add_theme_constant_override("separation",12)
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_modal_box.get_child(1).visible = false
+	if short: _modal_box.get_child(0).visible = false
+	_modal_box.add_child(holder)
 	_large_map = MapScript.new()
 	_large_map.world_radius = _world_radius
 	_large_map.navigation_roads = _navigation_roads.duplicate(true)
-	_large_map.custom_minimum_size.y = clampf(get_viewport().get_visible_rect().size.y-320.0,180.0,350.0)
-	_large_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_modal_box.add_child(_large_map)
+	var room := get_viewport().get_visible_rect().size
+	var side := clampf(room.y-132.0,200.0,300.0) if short else minf(room.x-70.0,clampf(room.y-330.0,220.0,560.0))
+	_large_map.custom_minimum_size = Vector2(side,side)
+	_large_map.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	holder.add_child(_large_map)
 	_large_map.setup(_world_regions,_world_blocks,_world_points)
 	_large_map.player_position = _map_player
 	_large_map.target_position = _map_target
 	_large_map.has_target = _has_map_target
+	_large_map.route = route_points
+	_large_map.facing = map_facing
 	_large_map.has_waypoint = _street.has_waypoint if _street else false
 	_large_map.waypoint_position = _street.waypoint if _street else Vector2.ZERO
 	_large_map.waypoint_selected.connect(func(value: Vector2) -> void:
@@ -1144,49 +1178,74 @@ func show_district_map() -> void:
 		_large_map.has_waypoint = _street.has_waypoint
 		_large_map.queue_redraw()
 	)
-	_modal_box.add_child(_label("藍點汽車／綠點自行車／淡黃點車店與安全點。方向線不會自動避開建築。",13,MUTED))
-	var destinations := HBoxContainer.new()
-	_modal_box.add_child(destinations)
-	_button("美晴車店",func() -> void: waypoint_selected.emit(Vector2(-58,57)); show_district_map(),destinations)
-	_button("撤離安全點",func() -> void: waypoint_selected.emit(Vector2(-46,42)); show_district_map(),destinations)
-	_button("清除自訂標記",func() -> void: waypoint_cleared.emit(); show_district_map())
-	_button("收起地圖，繼續行動",_resume)
-	_focus_first_button()
+	var beside := VBoxContainer.new()
+	beside.add_theme_constant_override("separation",8)
+	beside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	holder.add_child(beside)
+	if short: beside.add_child(_label("地圖",20,ACCENT))
+	beside.add_child(_label("紅圖釘是現在要去的地方，青圖釘是你自己標的。點一下地圖就能標。",15,INK))
+	_button("去美晴車店",func() -> void: waypoint_selected.emit(Vector2(-58,57)); show_district_map(),beside)
+	_button("拿掉我標的",func() -> void:
+		var marked: bool = _street != null and _street.has_waypoint
+		waypoint_cleared.emit()
+		show_district_map()
+		_show_menu_note("拿掉了，箭頭改指任務" if marked else "你還沒有標地點。點一下地圖就能標"),beside)
+
+
+func _switch_language() -> void:
+	get_node("/root/GameLanguage").next_language()
+	show_settings()
+
 
 func show_settings() -> void:
 	if not _street: return
-	_settings_return_title = _mode=="title" or (_mode=="settings" and _settings_return_title)
-	_open("settings","畫面與操作","可調整畫質、視角、音效與戰鬥難度；設定會隨進度儲存。")
-	var device_row := HFlowContainer.new()
-	_modal_box.add_child(device_row)
-	for profile: String in ["auto","phone","tablet","desktop"]:
-		var names: Dictionary = {"auto":"自動裝置","phone":"手機","tablet":"平板","desktop":"電腦"}
-		_button(str(names[profile])+(" ✓" if device_profile==profile else ""),func() -> void: device_selected.emit(profile); show_settings(),device_row)
-	_modal_box.add_child(_label("裝置設定各自保存：手機搖桿、平板工作雙欄、電腦鍵鼠與遠景預算。",14,MUTED))
-	_modal_box.add_child(_label("畫質｜省電保留基本街景；均衡增加材質層次；細緻開啟太陽陰影。",15,MUTED))
-	var quality_row := HBoxContainer.new()
-	_modal_box.add_child(quality_row)
-	for key: String in ["performance","balanced","quality"]:
-		var captions: Dictionary = {"performance":"省電","balanced":"均衡","quality":"細緻"}
-		_button(str(captions[key])+ (" ✓" if _street.quality==key else ""),func() -> void: setting_changed.emit("quality",key); show_settings(),quality_row)
-	var difficulty_row := HBoxContainer.new()
-	_modal_box.add_child(difficulty_row)
-	_button("標準"+(" ✓" if _street.difficulty=="standard" else ""),func() -> void: setting_changed.emit("difficulty","standard"); show_settings(),difficulty_row)
-	_button("輕鬆"+(" ✓" if _street.difficulty=="relaxed" else ""),func() -> void: setting_changed.emit("difficulty","relaxed"); show_settings(),difficulty_row)
-	_modal_box.add_child(_label("輕鬆模式降低受到的傷害與警衛追擊速度，任務獎勵維持相同。",14,MUTED))
-	var sensitivity_row := HBoxContainer.new()
-	_modal_box.add_child(sensitivity_row)
-	for key: String in ["0.7","1.0","1.4"]:
-		_button("視角 "+key+ (" ✓" if is_equal_approx(_street.sensitivity,float(key)) else ""),func() -> void: setting_changed.emit("sensitivity",key); show_settings(),sensitivity_row)
-	_button("音效："+("關閉" if _street.muted else "開啟"),func() -> void: setting_changed.emit("muted","off" if _street.muted else "on"); show_settings())
-	_button("日夜循環："+("開啟" if _street.cycle_enabled else "暫停"),func() -> void: setting_changed.emit("cycle","off" if _street.cycle_enabled else "on"); show_settings())
-	var time_row := HBoxContainer.new()
-	_modal_box.add_child(time_row)
-	for key: String in ["10.0","17.5","21.0"]:
-		var captions: Dictionary = {"10.0":"日間","17.5":"黃昏","21.0":"夜間"}
-		_button(captions[key],func() -> void: setting_changed.emit("hour",key); show_settings(),time_row)
-	_button("返回開頭" if _settings_return_title else "繼續行動",show_title if _settings_return_title else _resume)
+	_open("settings","設定","")
+	_modal_box.get_child(1).visible = false
+	var language := get_node("/root/GameLanguage")
+	var pick := _button(language.caption(),_switch_language)
+	pick.name = "LanguageChoice"
+	pick.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_choice("聲音",[["on","開"],["off","關"]],"off" if _street.muted else "on",func(value: String) -> void: setting_changed.emit("muted","on" if value=="off" else "off"))
+	_choice("畫質",[["performance","省電"],["balanced","一般"],["quality","精細"]],_street.quality,func(value: String) -> void: setting_changed.emit("quality",value))
+	_choice("難度",[["standard","一般"],["relaxed","輕鬆"]],_street.difficulty,func(value: String) -> void: setting_changed.emit("difficulty",value))
+	_modal_box.add_child(_label("輕鬆：比較不痛，保全也追得慢。拿到的一樣多。",14,MUTED))
+	_choice("轉視角",[["0.7","慢"],["1.0","一般"],["1.4","快"]],"0.7" if _street.sensitivity < 0.85 else "1.4" if _street.sensitivity > 1.2 else "1.0",func(value: String) -> void: setting_changed.emit("sensitivity",value))
+	_choice("天色",[["flow","照時間走"],["10.0","白天"],["17.5","傍晚"],["21.0","晚上"]],"flow" if _street.cycle_enabled else str({10.0:"10.0",17.5:"17.5",21.0:"21.0"}.get(_street.hour,"")),func(value: String) -> void:
+		setting_changed.emit("cycle","on" if value=="flow" else "off")
+		if value != "flow": setting_changed.emit("hour",value))
+	_choice("天氣",[["auto","看老天"],["dry","不下雨"],["rain","下雨"]],str(_street.weather),func(value: String) -> void: setting_changed.emit("weather",value))
+	if OS.has_feature("web"): _choice("操作",[["auto","自動"],["phone","手機"],["tablet","平板"],["desktop","電腦"]],device_profile,func(value: String) -> void: device_selected.emit(value))
+	if _ads and _ads.available:
+		_modal_box.add_child(_label("看廣告、調整廣告隱私選項或開啟隱私權政策時需要網路。廣告由 Google AdMob 提供，遊戲不使用廣告 ID。",14,MUTED))
+		var privacy_row := HBoxContainer.new()
+		privacy_row.add_theme_constant_override("separation",8)
+		_modal_box.add_child(privacy_row)
+		_button("廣告隱私選項",_ads.open_privacy,privacy_row)
+		_button("隱私權政策",_open_policy,privacy_row)
 	_focus_first_button()
+
+
+func _open_policy() -> void:
+	if DisplayServer.get_name() == "headless" or "--self-test" in OS.get_cmdline_user_args() or "--test" in OS.get_cmdline_user_args():
+		print(_ads.POLICY_URL)
+		return
+	OS.shell_open(_ads.POLICY_URL)
+
+
+## 設定的一列：左邊是什麼，右邊直接選。亮的是現在用的。
+func _choice(title: String, options: Array, now: String, change: Callable) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation",6)
+	_modal_box.add_child(line)
+	var name_label := _label(title,17)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name_label.custom_minimum_size.x = 64
+	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(name_label)
+	for option: Array in options:
+		var pick := _button(str(option[1]),func() -> void: change.call(str(option[0])); show_settings(),line)
+		pick.name = "Set_%s_%s" % [title,str(option[0]).replace(".","_")]
+		if str(option[0]) == now: Art.skin_button(pick,true)
 
 
 func _select_branch(choice: String) -> void:
@@ -1201,8 +1260,8 @@ func _select_branch(choice: String) -> void:
 
 func show_chapter_complete(chosen_branch: String, run: Dictionary = {}) -> void:
 	var names := {"smash":"破壞", "evidence":"蒐證", "rescue":"救援"}
-	var outcomes := {"smash":"前站的三個營運設備已失能。美晴等你回來，把借出的扳手收進工具架。", "evidence":"兩份紀錄已保存，前站營運已中止。予安接下文件，還有人名需要逐一釐清。", "rescue":"額外兩名受困者已到安全點，前站營運已中止。周成確認大家都上車，才鬆開一直握著的手。"}
-	_open("complete", "第一章切片完成", "本次選法：" + str(names.get(chosen_branch, "未選擇")))
+	var outcomes := {"smash":"前站的主機跟電話全停了。美晴在店裡等你，第一句話是：扳手記得掛回工具架。", "evidence":"兩份紀錄都留下來了，前站也停了。予安接過文件，說還有好幾個名字要一個一個查清楚。", "rescue":"多帶出來的兩個人也到安全點了，前站停了。周成看到大家都上車，才把一直握著的手鬆開。"}
+	_open("complete", "第一章完成", "本次選法：" + str(names.get(chosen_branch, "未選擇")))
 	if run.has("grade"):
 		# R1 replay hook: a visible grade, the best per branch and a next target.
 		var grade_colors := {"S":Color("ffd36b"), "A":Color("9fe0b0"), "B":Color("9cc8ff"), "C":Color("c9c9c9")}
@@ -1220,11 +1279,16 @@ func show_chapter_complete(chosen_branch: String, run: Dictionary = {}) -> void:
 		_modal_box.add_child(_label(str(run.get("progress", "")), 17, ACCENT))
 	_modal_box.add_child(_label(str(outcomes.get(chosen_branch, "你已回到美晴車店。")), 19))
 	_modal_box.add_child(_label(_score_text(), 20, ACCENT))
-	_modal_box.add_child(_label("這是五個主線任務的切片成果。後續章節與完整戰役結局尚未製作。", 16, MUTED))
+	_modal_box.add_child(_label("第一章的五環主線到這裡告一段落。你怎麼選、留下什麼證據、帶出哪些人，第二章都算數。", 16, MUTED))
+	if _in_chapter_two():
+		# 放在標題下面，手機橫向不用捲動就按得到。
+		var enter := _button("進入第二章", func() -> void: _enter_chapter.call())
+		Art.skin_button(enter, true)
+		_modal_box.move_child(enter, 2)
 	_button("儲存這次成果", func() -> void: save_requested.emit())
-	_button("重新開始，試另一種解法", func() -> void: hide_menus(); new_game_requested.emit())
+	_button("重新開始，試另一種解法", show_restart)
 	_button("返回街區看看", _resume)
-	_button("離開遊戲", func() -> void: quit_requested.emit())
+	if quit_allowed(): _button("離開遊戲", func() -> void: quit_requested.emit())
 	_focus_first_button()
 
 
@@ -1240,13 +1304,30 @@ func show_message(message: String) -> void:
 	)
 	if _notice_label != null:
 		_notice_label.text = message
-	if is_menu_open():
-		_modal_box.add_child(_label(message, 16, ACCENT))
+	if is_menu_open(): _show_menu_note(message)
+
+
+## 選單上方的一行回應。以前每按一次就在選單最底下多加一行字，手機上根本看不到。
+func _show_menu_note(message: String) -> void:
+	var screen := get_viewport().get_visible_rect().size
+	var font := _menu_note_label.get_theme_font("font")
+	var fit := func(value: String) -> float: return font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	_menu_note_label.text = Wrap.break_lines(tr(message),minf(screen.x-60.0,480.0),fit)
+	_menu_note.reset_size()
+	_menu_note.position = Vector2((screen.x-_menu_note.size.x)*0.5,12.0)
+	_menu_note.modulate.a = 1.0
+	_menu_note.visible = true
+	if _menu_note_tween and _menu_note_tween.is_valid(): _menu_note_tween.kill()
+	_menu_note_tween = _menu_note.create_tween()
+	_menu_note_tween.tween_interval(2.0+message.length()*0.06)
+	_menu_note_tween.tween_property(_menu_note,"modulate:a",0.0,0.3)
+	_menu_note_tween.tween_callback(func() -> void: _menu_note.visible = false)
 
 
 func _focus_first_button() -> void:
 	for child: Node in _modal_box.get_children():
-		if child is Button:
+		# 看廣告一定要玩家自己選，不預先停在那顆按鈕上。
+		if child is Button and child.name != &"SupplyAd":
 			child.grab_focus()
 			return
 	# Short landscape choices are a row; inspection thumbnails must not steal
@@ -1261,8 +1342,8 @@ func _score_text() -> String:
 	if not is_instance_valid(_manager):
 		return ""
 	var state: Dictionary = _manager.scores
-	var optional_wallet: int = int(_optional.wallet) if _optional else 0
-	return "證據 %d／100　街坊信任 %d／100　救出 %d 人　零件券 %d" % [int(state.get("evidence_score", 0)), int(state.get("community_trust", 50)), int(state.get("rescued_count", 0)), int(_manager.parts_vouchers) + optional_wallet]
+	if _in_chapter_two(): state = {"evidence_score":chapter.evidence,"community_trust":chapter.trust,"rescued_count":chapter.rescued}
+	return "證據 %d／100　街坊信任 %d／100　救出 %d 人　補給金 %d" % [int(state.get("evidence_score", 0)), int(state.get("community_trust", 50)), int(state.get("rescued_count", 0)), purse.balance() if purse else 0]
 
 
 func _refresh_mission() -> void:
@@ -1273,47 +1354,33 @@ func _refresh_mission() -> void:
 	if _revisits and _revisits.active >= 0:
 		_mission_label.text = _revisits.ROUTES[_revisits.active]["title"]
 		_objective_label.text = _revisits.active_text()
-	_scores_label.text = _score_text()
 	_notice_label.text = _cached_notice if Time.get_ticks_msec() < _notice_until else ""
 
+
 func _player_mission_title() -> String:
+	if _in_chapter_two(): return chapter.title()
 	if _manager.chapter_complete: return "第一章完成"
 	return "第 %d 環｜%s" % [int(_manager.mission_index)+1,str(_manager.get_current_mission().get("title","準備開始"))]
 
 
-func update_status(hp: float, weapon: String, heat: int, vehicle: String, prompt: String) -> void:
+func update_status(hp: float, weapon: String, heat: int, vehicle: String, prompt: String, street_cue: bool = false) -> void:
 	if _status_label == null:
 		return
-	var weapon_names := {"wrench":"扳手", "bat":"球棒", "pulse":"脈衝器具", "none":"空手", "":"空手"}
+	var weapon_names := {"wrench":"扳手", "bat":"球棒", "pulse":"電擊器", "none":"空手", "":"空手"}
 	var vehicle_names := {"bicycle":"自行車", "car":"小客車", "":"步行"}
-	if _health_bar: _health_bar.value = clampf(hp, 0.0, 100.0)
+	_health_bar.set_ratio(clampf(hp, 0.0, 100.0)/100.0)
 	_status_label.text = "安全值 %d／100　工具：%s　警戒 %d／5　%s" % [clampi(int(hp), 0, 100), str(weapon_names.get(weapon, weapon)), clampi(heat, 0, 5), str(vehicle_names.get(vehicle, vehicle))]
-	_prompt_label.text = prompt if not prompt.is_empty() else "沿光柱前往目標，靠近後點右下黃鍵互動。" if device_profile in ["phone","tablet"] else "沿導航前往任務目標。靠近標示物件，按 E 互動。"
+	var shown: String = prompt if not prompt.is_empty() else "靠近亮起來的人和東西，點右下的黃鍵。" if device_profile in ["phone","tablet"] else "靠近亮起來的人和東西，按 E。"
 	if investigations and investigations.street_at_source and not investigations.street_result().is_empty():
-		_prompt_label.text = ("點互動｜" if device_profile in ["phone","tablet"] else "E｜")+investigations.street_result().place+"｜互動"
-	if device_profile in ["phone","tablet"]: _prompt_panel.visible = not prompt.is_empty() and get_viewport().get_visible_rect().size.y >= 480 and not (investigations and investigations.street_at_source and investigations.entry().complete)
+		shown = ("點互動｜" if device_profile in ["phone","tablet"] else "E｜")+investigations.street_result().place+"｜互動"
+	Wrap.write(_prompt_label, shown)
+	if device_profile in ["phone","tablet"]: _prompt_panel.visible = not prompt.is_empty() and (notice_active or street_cue or get_viewport().get_visible_rect().size.y >= 480) and not (investigations and investigations.street_at_source and investigations.entry().complete)
+	_prompt_panel.modulate.a = 0.0 if notice_waits() else 1.0
 
 
 func set_map_markers(player_xz: Vector2, target_xz: Vector2) -> void:
 	_map_player = player_xz
 	_map_target = target_xz
 	_has_map_target = target_xz.is_finite()
-	if _map != null:
-		_map.queue_redraw()
 
 
-func _draw_map() -> void:
-	var rect := Rect2(Vector2.ZERO, _map.size)
-	_map.draw_rect(rect, Color("10232c"))
-	var center := _map.size * 0.5
-	for offset: float in [-48.0, -24.0, 0.0, 24.0, 48.0]:
-		_map.draw_line(Vector2(center.x + offset, 0), Vector2(center.x + offset, _map.size.y), Color("29434c"), 1)
-		_map.draw_line(Vector2(0, center.y + offset), Vector2(_map.size.x, center.y + offset), Color("29434c"), 1)
-	_map.draw_circle(center, 5, INK)
-	if _has_map_target:
-		var relative := (_map_target - _map_player) * 0.8
-		var marker := center + relative
-		marker.x = clampf(marker.x, 7, _map.size.x - 7)
-		marker.y = clampf(marker.y, 7, _map.size.y - 7)
-		_map.draw_line(center, marker, ACCENT.darkened(0.3), 2)
-		_map.draw_rect(Rect2(marker - Vector2(4, 4), Vector2(8, 8)), ACCENT)

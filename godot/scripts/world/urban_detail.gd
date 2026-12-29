@@ -103,10 +103,11 @@ func _retexture_existing_terrain() -> void:
 	# Only large flat ground surfaces are retouched, never targets or actors.
 	for body: Node in get_parent().get_children():
 		if _startup_progress != null and not await _startup_progress.checkpoint(): return
-		if not body is StaticBody3D: continue
+		# checkpoint 可能跨過新手交談、換頁或車店鏡頭回收。不要存取已釋放的節點。
+		if not is_instance_valid(body) or body.is_queued_for_deletion() or not body is StaticBody3D: continue
 		for child: Node in body.get_children():
 			if _startup_progress != null and not await _startup_progress.checkpoint(): return
-			if not child is MeshInstance3D: continue
+			if not is_instance_valid(child) or child.is_queued_for_deletion() or not child is MeshInstance3D: continue
 			var visual := child as MeshInstance3D
 			if not visual.mesh is BoxMesh: continue
 			var size_value: Vector3 = (visual.mesh as BoxMesh).size

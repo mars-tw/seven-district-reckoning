@@ -1,11 +1,14 @@
 extends Control
 ## Fictional evidence is typeset, so annotations follow the actual words.
+signal flip(show_receipt: bool)
 const Art = preload("res://scripts/ui/art_theme.gd")
+const Desk = preload("res://scripts/ui/case_desk.gd")
 const FONT = preload("res://assets/fonts/SevenDistrictSansTC-Regular.otf")
 var receipt := true
 var _paper: PanelContainer
 var _column: VBoxContainer
 var _close: Button
+var _compare: Button
 var _fields: GridContainer
 var _fit_pending := false
 var _notes: PanelContainer
@@ -14,20 +17,17 @@ var _note_rows: Array[BoxContainer] = []
 class MarkedField extends PanelContainer:
 	var circled := false
 	func _draw() -> void:
+		# 紅筆在關鍵那一欄底下畫兩道。
 		if circled:
-			draw_set_transform(size*0.5,0,Vector2(1.0,size.y/maxf(1.0,size.x)))
-			draw_arc(Vector2.ZERO,size.x*0.49,0,TAU,64,Color("c4271c"),2.0,true)
-			draw_set_transform(Vector2.ZERO)
+			Art.ink(self,Vector2(size.x*0.03,size.y-3),Vector2(size.x*0.97,size.y-5),Color("c4271c"),3.0)
+			Art.ink(self,Vector2(size.x*0.10,size.y+2),Vector2(size.x*0.80,size.y+1),Color("c4271c"),2.0)
 
 func _ready() -> void:
 	name = "EvidenceInspector"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var shade := ColorRect.new()
-	shade.color = Art.CHARCOAL
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
+	Desk.lay_out(self)
 	_paper = PanelContainer.new()
 	var surface := StyleBoxTexture.new()
 	surface.texture = Art.texture("receipt-paper")
@@ -38,14 +38,12 @@ func _ready() -> void:
 	_column.add_theme_constant_override("separation",14)
 	_column.minimum_size_changed.connect(queue_fit)
 	_paper.add_child(_column)
-	add_text(_column,"證物乙・轉帳收據" if receipt else "證物甲・客服訊息",24,Art.CHARCOAL)
+	Desk.title(add_text(_column,"證物乙・轉帳收據" if receipt else "證物甲・客服訊息",24,Art.CHARCOAL))
 	add_text(_column,"離線留存｜虛構證物・上週五",13,Color("65502c")).set_meta("compact_optional",true)
 	var body := PanelContainer.new()
 	body.name = "TransferReceipt" if receipt else "CustomerConversation"
-	var document := StyleBoxFlat.new()
-	document.bg_color = Color("fffcf2") if receipt else Color("e3dccb")
-	document.border_color = Color("9a8a70")
-	document.set_border_width_all(2 if receipt else 0)
+	var document := Art.paper()
+	document.modulate_color = Color(1.08,1.08,1.1) if receipt else Color(0.89,0.88,0.85)
 	document.set_content_margin_all(16)
 	body.add_theme_stylebox_override("panel",document)
 	_column.add_child(body)
@@ -63,21 +61,19 @@ func _ready() -> void:
 		field("受款戶名","林○翔（個人）",true)
 		field("轉帳時間","上週五 14：32",false)
 		field("轉帳金額","三十八萬元",false)
-		add_text(_column,"紅圈：收據記載個人戶名。\n黃線：時間與金額僅作留證。",16,Art.CHARCOAL)
+		add_text(_column,"紅筆：收據記載個人戶名。\n黃線：時間與金額僅作留證。",16,Art.CHARCOAL)
 	else:
 		field("客服說詞","恆曜公司專戶",false)
 		var bubble := PanelContainer.new()
 		bubble.name = "CustomerMessageBubble"
-		var bubble_style := StyleBoxFlat.new()
-		bubble_style.bg_color = Color("fffcf2")
-		bubble_style.border_color = Color("b3a58c")
-		bubble_style.border_width_left = 3
+		var bubble_style := Art.paper()
+		bubble_style.modulate_color = Color(1.1,1.1,1.12)
 		bubble_style.set_content_margin_all(14)
 		bubble.add_theme_stylebox_override("panel",bubble_style)
 		contents.add_child(bubble)
 		# Keep both quotation marks with the quoted term at every supported width.
 		var quoted := "\u2060".join(PackedStringArray(["「","解","凍","保","證","金","」"]))
-		var quote_label := add_text(bubble,"先補繳四萬八千元\n%s，才能出\u2060金\u2060。" % quoted,18,Art.CHARCOAL)
+		var quote_label := add_text(bubble,"先補繳四萬八千元\n%s，才能出\u2060金\u2060喔。" % quoted,18,Art.CHARCOAL)
 		quote_label.name = "ProtectedQuote"
 		quote_label.set_meta("source_text",quote_label.text)
 		add_text(contents,"客服訊息・已留存",13,Color("65502c")).set_meta("compact_optional",true)
@@ -86,10 +82,8 @@ func _ready() -> void:
 	_notes = PanelContainer.new()
 	_notes.name = "EvidenceCrossNotes"
 	_notes.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var note_style := StyleBoxFlat.new()
-	note_style.bg_color = Color("e6dcc6")
-	note_style.border_color = Art.RED
-	note_style.border_width_left = 3
+	var note_style := Art.paper()
+	note_style.modulate_color = Color(0.94,0.92,0.87)
 	note_style.set_content_margin_all(14)
 	_notes.add_theme_stylebox_override("panel",note_style)
 	_column.add_child(_notes)
@@ -114,12 +108,20 @@ func _ready() -> void:
 	limit.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_close = Button.new()
 	_close.text = "返回案卷"
-	_close.custom_minimum_size = Vector2(180,52)
 	_close.add_theme_font_override("font",FONT)
 	_close.add_theme_font_size_override("font_size",18)
 	Art.skin_button(_close,true)
 	_close.pressed.connect(queue_free)
 	add_child(_close)
+	# 直接翻到另一件證物，不必回到案卷重選，也不更改目前選取的說詞。
+	_compare = Button.new()
+	_compare.name = "CompareDocument"
+	_compare.text = "查看訊息" if receipt else "查看收據"
+	_compare.add_theme_font_override("font",FONT)
+	_compare.add_theme_font_size_override("font_size",18)
+	Art.skin_button(_compare)
+	_compare.pressed.connect(func() -> void: flip.emit(not receipt))
+	add_child(_compare)
 	get_viewport().size_changed.connect(fit)
 	fit()
 	_close.grab_focus()
@@ -144,10 +146,7 @@ func field(caption: String,value: String,circled: bool) -> void:
 	marker.name = "AccountAnnotation" if circled else "EvidenceHighlight"
 	marker.circled = circled
 	marker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("f9d579")
-	box.content_margin_left = 9
-	box.content_margin_right = 9
+	var box := Desk.tape(true,9)
 	box.content_margin_top = 7
 	box.content_margin_bottom = 7
 	marker.add_theme_stylebox_override("panel",box)
@@ -162,6 +161,7 @@ func queue_fit() -> void:
 
 func fit() -> void:
 	_fit_pending = false
+	if not is_inside_tree(): return
 	var screen := get_viewport().get_visible_rect().size
 	var short_view := screen.y < 500
 	var small_view := screen.y < 650
@@ -174,6 +174,8 @@ func fit() -> void:
 		(row.get_child(0) as Label).custom_minimum_size.x = 0 if large_tablet else 94
 	_notes.visible = not small_view
 	var width := minf(screen.x-32,820)
+	if short_view and screen.x >= 720:
+		width = minf(screen.x * 0.82, 820)
 	_paper.custom_minimum_size.x = width
 	_paper.size.x = width
 	var surface := _paper.get_theme_stylebox("panel") as StyleBoxTexture
@@ -182,11 +184,11 @@ func fit() -> void:
 		box.add_theme_constant_override("separation",3 if short_view else 6 if dense_reading else 12)
 	for panel: Node in _column.find_children("*","PanelContainer",true,false):
 		if panel is MarkedField:
-			var marker_style := panel.get_theme_stylebox("panel") as StyleBoxFlat
+			var marker_style := panel.get_theme_stylebox("panel") as StyleBoxTexture
 			marker_style.content_margin_top = 3 if short_view else 7
 			marker_style.content_margin_bottom = 3 if short_view else 7
 			continue
-		var style := panel.get_theme_stylebox("panel") as StyleBoxFlat
+		var style := panel.get_theme_stylebox("panel") as StyleBoxTexture
 		style.set_content_margin_all(8 if short_view else 12 if dense_reading else 16)
 	_column.add_theme_constant_override("separation",3 if short_view else 6 if small_view else 8 if dense_reading else 12)
 	# Wide landscape paper has room for the three original receipt fields on
@@ -216,7 +218,11 @@ func fit() -> void:
 		move_child(footer,_close.get_index())
 	footer.position = Vector2(_paper.position.x,_paper.position.y+_paper.size.y-1)
 	footer.size = Vector2(width,screen.y-12-footer.position.y)
-	_close.position = Vector2((screen.x-180)*0.5,screen.y-68)
+	var button_width := minf(210.0, floorf((width-28.0)*0.5))
+	_compare.size = Vector2(button_width,52)
+	_close.size = _compare.size
+	_compare.position = Vector2(screen.x*0.5-button_width-5.0,screen.y-68)
+	_close.position = Vector2(screen.x*0.5+5.0,screen.y-68)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept"):

@@ -77,7 +77,7 @@ func get_current_mission() -> Dictionary:
 
 func get_current_title() -> String:
 	if chapter_complete:
-		return "第一章切片完成"
+		return "第一章完成"
 	var mission := get_current_mission()
 	return str(mission.get("id", "")) + "　" + str(mission.get("title", "準備開始"))
 
@@ -111,12 +111,24 @@ func get_current_objective() -> Dictionary:
 
 func get_objective_text() -> String:
 	if chapter_complete:
-		return "美晴車店已收到前站的消息。這是第一章切片成果，後續戰役尚未製作。"
+		return "美晴車店收到前站的消息了。街坊案件、配送和街區活動可以繼續玩。"
 	var objective := get_current_objective()
 	var text := str(objective.get("text", ""))
+	var mission := get_current_mission()
+	var extra: Dictionary = mission.get("optional", {})
+	if not extra.is_empty() and not _optional_saved.has(mission.id) and not _destroyed_records.has(extra.target):
+		match objective.get("key"):
+			"get_pass": text = "拿通行證。可先帶走留言摘要，下一章能核對原件。"
+			"open_rescue": text = "替兩人開門。可帶走白板便條，下一章能核對原件。"
+	if objective.get("key") == "clear_entrance":
+		return "走側門就能繞過保全。也能正面交手，已擊退 %d／2 人。" % int(objective.get("completed",0))
 	if int(objective.get("required", 1)) > 1:
 		text += "（%d／%d）" % [int(objective.get("completed", 0)), int(objective["required"])]
 	return text
+
+
+func used_side_gate() -> bool:
+	return _accepted_events.has("MAIN-002|alternate_route|service_gate")
 
 
 func get_target_key() -> String:
@@ -156,7 +168,7 @@ func handle_event(event_name: String, target_id: String) -> bool:
 			return false
 		_optional_saved[str(mission["id"])] = true
 		_accepted_events[event_key] = true
-		notice = "紀錄已保存。任務完成時一併交付。"
+		notice = "紀錄存好了，任務完成時一起交。"
 		updated.emit()
 		return true
 	if event_name == "select_branch":
@@ -198,11 +210,11 @@ func _choose_branch(choice: String, event_key: String) -> bool:
 	# Once actions begin, restart the checkpoint to choose another route consistently.
 	if current_objective != 0:
 		if current_objective != 1 or not _progress.get(get_current_objective().get("key", ""), []).is_empty():
-			notice = "已開始這個解法。要換法，請在暫停選單重試目前任務。"
+			notice = "這個解法已經開始了。想換的話，到暫停選單重試目前任務。"
 			updated.emit()
 			return false
 	if choice == "evidence" and (_destroyed_records.has("record_1") or _destroyed_records.has("record_2")):
-		notice = "紀錄已損毀。選破壞或救援仍能完成任務；重試可恢復紀錄。"
+		notice = "紀錄毀了。選破壞或救援還是能完成任務，重試就能恢復紀錄。"
 		updated.emit()
 		return false
 	if branch == choice:
@@ -211,7 +223,7 @@ func _choose_branch(choice: String, event_key: String) -> bool:
 	_progress["choose_branch"] = [choice]
 	_accepted_events[event_key] = true
 	current_objective = 1
-	notice = "已選擇%s。開始行動後若要換法，請重試本任務。" % get_current_mission()["branches"][choice]["title"]
+	notice = "選了%s。開始行動後想換，就重試這個任務。" % get_current_mission()["branches"][choice]["title"]
 	updated.emit()
 	return true
 
@@ -228,12 +240,12 @@ func _handle_lost_record(target_id: String, event_key: String) -> bool:
 		return false
 	_destroyed_records[target_id] = true
 	_accepted_events[event_key] = true
-	notice = "證據已損毀。通行物與其他解法仍可使用，不影響主線繼續。"
+	notice = "證據毀了。通行證和其他解法都還能用，主線照樣走得下去。"
 	if is_branch_record and branch == "evidence":
 		branch = "smash"
 		_progress["choose_branch"] = ["smash"]
 		current_objective = 1
-		notice = "紀錄已損毀，已改走破壞解法。也可在開始砸設備前改選救援。"
+		notice = "紀錄毀了，改走破壞解法。還沒開始砸設備的話，也可以改選救援。"
 	updated.emit()
 	return true
 
@@ -264,7 +276,7 @@ func _complete_mission() -> void:
 	mission_index += 1
 	current_objective = 0
 	_progress.clear()
-	notice = "%s完成，獲得 %d 零件券。" % [mission["title"], mission["parts_vouchers"]]
+	notice = "%s完成，獲得 %d 補給金。" % [mission["title"], mission["parts_vouchers"]]
 	chapter_complete = mission_index >= missions.size()
 	if chapter_complete:
 		scores["heat_level"] = 0
@@ -311,7 +323,7 @@ func restart_current() -> void:
 	current_objective = road_checkpoint
 	if mission_index == 4:
 		branch = ""
-	notice = "已回到任務檢查點。必要工具、任務物與受困者可重新使用。"
+	notice = "回到任務檢查點了。工具、任務物品和受困者都還在，再來一次。"
 	updated.emit()
 
 

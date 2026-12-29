@@ -34,6 +34,21 @@ const MusicScript = preload("res://scripts/systems/music_director.gd")
 const FraudCaseScript = preload("res://scripts/content/fraud_case.gd")
 const InvestigationScript = preload("res://scripts/content/content_investigations.gd")
 const InvestigationPanel = preload("res://scripts/ui/investigation_panel.gd")
+const RewardAdsScript = preload("res://scripts/systems/reward_ads.gd")
+const ChapterTwoScript = preload("res://scripts/missions/chapter_two.gd")
+const ChapterFieldScript = preload("res://scripts/chapter2/field.gd")
+const ChapterPanelScript = preload("res://scripts/ui/chapter_two_panel.gd")
+const PropsScript = preload("res://scripts/world/street_props.gd")
+const PurseScript = preload("res://scripts/systems/purse.gd")
+const CommissionsScript = preload("res://scripts/content/commissions.gd")
+const RouteScript = preload("res://scripts/systems/street_route.gd")
+const TransferScript = preload("res://scripts/save/save_transfer.gd")
+const WardrobeScript = preload("res://scripts/world/wardrobe.gd")
+const GlowScript = preload("res://scripts/world/target_glow.gd")
+const PeopleScript = preload("res://scripts/world/people.gd")
+const CarsScript = preload("res://scripts/world/street_cars.gd")
+const SoundsScript = preload("res://scripts/systems/sounds.gd")
+const NightScript = preload("res://scripts/world/street_night.gd")
 
 var player: CharacterBody3D
 var missions: Node
@@ -52,15 +67,11 @@ var mission_state: int = 0
 var heat: float = 0.0
 var heat_clock: float = 0.0
 var seconds_played: float = 0.0
-var hit_player: AudioStreamPlayer
 var info_text: String = ""
 var info_time: float = 0.0
-var samples: Array[float] = []
 var checkpoint_state: Dictionary = {}
 var freeze_events: bool = false
-var low_quality: bool = false
 var is_test_mode: bool = false
-var last_frame_time_us: int = 0
 var optional: Node
 var city_life: Node3D
 var content_world: Node
@@ -85,6 +96,12 @@ var taiwan_expansion: Node3D
 var device_profiles: Node
 var _device_settings: Dictionary = {}
 const WORLD_RADIUS: float = 400.0
+## 要用工具敲的東西；其他都是走過去按互動。
+const HITTABLE := ["practice_hit", "destroy_target", "scam_board", "street_hit"]
+## 任務寫「關掉或砸掉」的招牌：互動和攻擊兩顆鈕都要在，手機上才砸得到。
+const EITHER_WAY := ["disable_sign"]
+## 招生看板：x、z、面向。轉運站前、停車場口、前站廣場和舊街口都有。
+const SCAM_BOARDS := [Vector3(93.5, 24, -90), Vector3(93.5, 46, -90), Vector3(87, 31, 12), Vector3(90, 38, 172), Vector3(91, 88, -78), Vector3(-28.5, -85.5, 8), Vector3(28.5, -85.5, -6), Vector3(-95.5, 22, 82)]
 const StartupScript = preload("res://scripts/systems/startup_progress.gd")
 var startup_complete := false
 var expansion_complete := false
@@ -96,17 +113,49 @@ var _startup_progress: RefCounted
 # R1 fun/polish layer.
 var hit_feedback: Node3D
 var objective_beacon: Node3D
+const Crew = preload("res://scripts/systems/crew.gd")
+var crew := Crew.new()
+var purse: RefCounted
+var commissions: RefCounted
+var wardrobe: Node
+var night: Node3D
+var street_route: RefCounted
+var _near_glow: RefCounted
 var run_records: RefCounted
 var music: Node
 var story_intro: CanvasLayer
-var _sfx: Dictionary = {}
+var sounds: Node
+var _music_clock := 0.0
+var _win_until := 0.0
+var _last_car_speed := 0.0
+var _last_bike_speed := 0.0
+var _skid_wait := 0.0
+var _pass_wait := 0.0
 var _feedback_mission: int = -1
 var _feedback_objective: int = -1
-var _ground_texture: NoiseTexture2D
+var _shop_camera: Camera3D
+var _entry_tip := false
+var _fight_tip := false
+var _route_side := false
 var revisits: Node
 var fraud_case: RefCounted
+var _interrupted_case := ""
 var investigations: RefCounted
 var investigation_panel: CanvasLayer
+var reward_ads: Node
+var chapter_two: RefCounted
+var chapter_field: Node3D
+var chapter_panel: CanvasLayer
+var _lit_interior := 0.0
+var _lit_rain := -1.0
+var _shop_key: SpotLight3D
+var _edge_light: DirectionalLight3D
+var _ad_muted := false
+## 最近一次存檔的結果。寫不進去時不能跟玩家說存好了。
+var save_error := OK
+var _load_waiting := false
+## 標題畫面改的設定，讀檔後要留著，不被存檔裡的舊設定蓋回去。
+var _title_settings: Dictionary = {}
 var _deferred_actor_visuals: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -126,9 +175,8 @@ func _ready() -> void:
 	if Engine.has_meta("seven_district_preferences"):
 		street_state.from_dict(Engine.get_meta("seven_district_preferences"))
 		Engine.remove_meta("seven_district_preferences")
-	low_quality = "--low" in OS.get_cmdline_user_args()
-	low_quality = low_quality or OS.has_feature("web")
-	is_test_mode = "--self-test" in OS.get_cmdline_user_args()
+	# 正式包不認任何指令參數；測試開關只有編輯器執行檔才有。
+	is_test_mode = OS.has_feature("editor") and "--self-test" in OS.get_cmdline_user_args()
 	_register_inputs()
 	_create_lighting()
 	if not await _startup_progress.checkpoint(0,true): return
@@ -210,31 +258,31 @@ func _ready() -> void:
 	var empty_roads: Array[Dictionary] = []
 	hud.set_expanded_map(WORLD_RADIUS,empty_roads)
 	hud.supplies_requested.connect(_open_supplies)
-	hud.purchase_requested.connect(_purchase_supply)
 	hud.waypoint_selected.connect(_set_waypoint)
 	hud.waypoint_cleared.connect(func() -> void: street_state.has_waypoint = false)
 	hud.setting_changed.connect(_setting_changed)
-	hud.optional_selected.connect(_start_optional)
-	hud.optional_cancelled.connect(func() -> void: optional.cancel_task(); hud.show_optional_phone())
 	hud.new_game_requested.connect(_new_game)
 	hud.resume_requested.connect(_resume)
+	hud.case_continue_requested.connect(_continue_case)
 	hud.save_requested.connect(_save)
 	hud.load_requested.connect(_load)
+	hud.has_save = func() -> bool: return SaveScript.has_save(_save_slot())
 	hud.retry_requested.connect(_retry)
 	hud.quit_requested.connect(func() -> void: get_tree().quit())
 	hud.branch_selected.connect(func(branch: String) -> void: _event("select_branch", branch); _resume())
 	touch_controls = TouchScript.new()
 	add_child(touch_controls)
 	hud.menu_opened.connect(touch_controls.release_all)
+	hud.menu_opened.connect(_end_shop_shot)
 	touch_controls.camera_step.connect(player.nudge_camera)
 	hud.camera_requested.connect(player.nudge_camera)
-	touch_controls.phone_requested.connect(hud.show_optional_phone)
+	touch_controls.phone_requested.connect(hud.show_book)
+	hud.touch = touch_controls
 	touch_controls.pause_requested.connect(hud.show_pause)
 	touch_controls.map_requested.connect(func() -> void: if play_started: hud.show_district_map())
-	touch_controls.jobs_requested.connect(_open_life)
 	taiwan_life.notice.connect(_notice)
 	taiwan_activities.notice.connect(_notice)
-	taiwan_life.completed.connect(func(_id: String,_result: Dictionary) -> void: _notice("街坊生活工作已完成，進度可隨存檔保存"))
+	taiwan_life.completed.connect(func(_id: String,_result: Dictionary) -> void: _notice("街坊的工作做完了，存檔時會一起存"))
 	optional.notice.connect(_notice)
 	optional.rewarded.connect(_optional_rewarded)
 	district_systems.notice.connect(_notice)
@@ -242,11 +290,6 @@ func _ready() -> void:
 	missions.updated.connect(_on_mission_updated)
 	missions.mission_completed.connect(_on_mission_completed)
 	missions.chapter_completed.connect(_on_chapter_complete)
-	hit_player = AudioStreamPlayer.new()
-	add_child(hit_player)
-	if ResourceLoader.exists("res://assets/audio/hit.wav"):
-		hit_player.stream = load("res://assets/audio/hit.wav")
-		hit_player.volume_db = -10
 	_setup_fun_layer()
 	revisits = RevisitScript.new()
 	revisits.persist = not is_test_mode and not Engine.has_meta("seven_district_no_records")
@@ -267,6 +310,39 @@ func _ready() -> void:
 	investigation_field.setup(self,investigations)
 	hud.investigations = investigations
 	hud.investigation_panel = investigation_panel
+	reward_ads = RewardAdsScript.new()
+	add_child(reward_ads)
+	reward_ads.reward_waiting.connect(_claim_supply)
+	reward_ads.note.connect(hud.show_message)
+	reward_ads.changed.connect(_ads_changed)
+	hud.bind_ads(reward_ads)
+	chapter_two = ChapterTwoScript.new()
+	chapter_panel = ChapterPanelScript.new()
+	add_child(chapter_panel)
+	chapter_panel.setup(hud,chapter_two)
+	chapter_field = ChapterFieldScript.new()
+	add_child(chapter_field)
+	chapter_field.setup(self,chapter_two,chapter_panel)
+	chapter_two.mission_completed.connect(_on_chapter_mission)
+	chapter_two.updated.connect(hud._refresh_mission)
+	hud.bind_chapter(chapter_two,_enter_chapter_two)
+	purse = PurseScript.new()
+	purse.sources = func() -> Dictionary: return {"crew":crew.earnings(),"supply":district_systems.credits,"life":taiwan_life.cash,"vouchers":int(missions.parts_vouchers)+int(optional.wallet)+int(chapter_two.vouchers)}
+	commissions = CommissionsScript.new()
+	commissions.setup(self)
+	wardrobe = WardrobeScript.new()
+	add_child(wardrobe)
+	wardrobe.setup(self,purse)
+	hud.purse = purse
+	hud.crew_host = self
+	hud.shop_changed = crew_changed
+	hud.commissions = commissions
+	hud.wardrobe = wardrobe
+	hud.heal = func() -> void: player.heal(100.0)
+	hud.export_code = _export_code
+	hud.accept_code = _accept_code
+	hud.can_restore = _valid_world_save
+	hud.save_card = func() -> Dictionary: return TransferScript.card(_snapshot(false) if play_started else SaveScript.load_state(_save_slot()))
 	device_profiles = DeviceScript.new()
 	add_child(device_profiles)
 	device_profiles.profile_changed.connect(_device_changed)
@@ -276,16 +352,20 @@ func _ready() -> void:
 	if not _startup_progress.running(): return
 	if not _startup_progress.release_to_play(): return
 	startup_complete = true
-	hud.show_title()
-	if music: music.play("title")
+	var first_time:=first_visit(DisplayServer.get_name(),SaveScript.has_save(_save_slot()))
+	if not first_time:
+		hud.show_title()
+		if music: music.play("title")
 	# The title is a CanvasLayer. Suspending its 3D backdrop on mobile keeps
 	# the Start button responsive while the outer neighbourhood is constructed.
-	if OS.has_feature("mobile"): _set_title_world_hidden(true)
+	if OS.has_feature("mobile") and not first_time: _set_title_world_hidden(true)
 	print("SEVEN_TITLE "+JSON.stringify({"menu":hud.get_menu_mode(),"world_render_suspended":_title_world_hidden,"loading_layer_visible":is_instance_valid(_startup_progress._layer) and _startup_progress._layer.visible}))
 	set_process(true)
 	set_physics_process(true)
 	set_process_unhandled_input(true)
 	_setup_web_bridge()
+	# 第一次打開、這支手機還沒有進度：不停在首頁，直接站在車店門口開始。
+	if first_time: _start_story.call_deferred()
 	# The title is drawn and its Start button is live before outer kits are baked.
 	# This coroutine keeps the original expansion order and continues through pause.
 	call_deferred("_complete_expansion_background")
@@ -293,8 +373,21 @@ func _ready() -> void:
 		Engine.remove_meta("seven_district_autostart")
 		_new_game()
 
+static func first_visit(display: String, saved: bool) -> bool:
+	return display != "headless" and not saved
+
 func _complete_expansion_background() -> void:
 	if not await _startup_progress.playable_frame(): return
+	# 第一個街景畫面後先接車店的天色、招牌和路面，外圈街區建完後沿用同一批燈。
+	var weather := NightScript.new()
+	add_child(weather)
+	weather.start_rain(self)
+	if not _startup_progress._software_renderer:
+		night = weather
+		night.setup(self)
+		night.set_quality(street_state.quality)
+		night.open_frontage()
+		if not await _startup_progress.checkpoint(1,true): return
 	# Distant mission actors keep their save IDs and physics definitions, but
 	# load real skeletal visuals after Start is already responsive.
 	_startup_progress.phase("actors")
@@ -315,7 +408,7 @@ func _complete_expansion_background() -> void:
 	# UrbanDetail arrived after the first device-profile pass. Apply the active
 	# visibility/shadow budget before building another streamed district.
 	device_profiles.apply_scene(self,player)
-	district_sun.shadow_enabled = street_state.quality=="quality" and bool(_device_settings.get("shadows",false))
+	_set_sun_budget()
 	_startup_progress.phase("expansion")
 	taiwan_expansion.seed_streaming_profile(_device_settings)
 	if not await taiwan_expansion.build_world():
@@ -338,25 +431,32 @@ func _complete_expansion_background() -> void:
 		map_points[id] = Vector2(float(p[0]),float(p[1]))
 	hud.setup_district_map(all_regions,all_bounds,map_points)
 	hud.set_expanded_map(WORLD_RADIUS,taiwan_expansion.get_navigation_roads())
+	street_route = RouteScript.new()
+	street_route.build(all_bounds,WORLD_RADIUS)
 	if not _device_settings.is_empty():
 		taiwan_world.apply_profile(_device_settings)
 		taiwan_expansion.apply_profile(_device_settings)
 		device_profiles.apply_scene(self,player)
-		district_sun.shadow_enabled = street_state.quality=="quality" and bool(_device_settings.get("shadows",false))
+		_set_sun_budget()
 	taiwan_expansion.set_hour(street_state.hour)
+	if not await _startup_progress.checkpoint(0,true): return
+	if night: night.build()
+	wardrobe.apply()
 	if not _startup_progress.running() or not _startup_progress.finish(): return
 	expansion_complete = true
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--capture="):
-			_capture(arg.trim_prefix("--capture="))
-		if arg == "--self-test":
-			_run_integration_checks()
-		if arg.begins_with("--profile="):
-			_profile_scene(arg.trim_prefix("--profile="))
+	if chapter_two.running(): chapter_field.sync()
+	else: chapter_field.ensure_places()
+	if _load_waiting and hud.get_menu_mode() == "title": _load()
+	_load_waiting = false
+	# 自動檢查放在不會匯出的 tests/，正式包裡沒有這段程式。
+	if is_test_mode and ResourceLoader.exists("res://tests/integration_checks.gd"):
+		var checks: RefCounted = load("res://tests/integration_checks.gd").new()
+		set_meta("integration_checks",checks) # 檢查跑到一半會等待，要有人拿著它。
+		checks.run(self)
 
 func _register_inputs() -> void:
 	var keys: Dictionary = {"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
-		"sprint": KEY_SHIFT, "jump": KEY_SPACE, "brake": KEY_SPACE, "interact": KEY_E, "mount": KEY_F,
+		"parry": KEY_V, "dodge": KEY_C, "sprint": KEY_SHIFT, "jump": KEY_SPACE, "brake": KEY_SPACE, "interact": KEY_E, "mount": KEY_F,
 		"cycle_weapon": KEY_Q, "reset_vehicle": KEY_R, "pause": KEY_ESCAPE, "phone": KEY_TAB,
 		"quick_save": KEY_F5, "quick_load": KEY_F9, "district_map":KEY_M,"life_jobs":KEY_J}
 	for action: String in keys:
@@ -373,6 +473,7 @@ func _register_inputs() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not startup_complete: return
+	if chapter_panel.is_open(): return
 	if event.is_action_pressed("pause") and play_started:
 		if get_tree().paused:
 			_resume()
@@ -410,9 +511,7 @@ func _process(delta: float) -> void:
 		var walk_active: bool = play_started and not get_tree().paused and taiwan_activities.status=="active" and taiwan_activities.activities[taiwan_activities.active_id]["kind"]=="walk"
 		taiwan_activities.set_paused(not (culture_open or walk_active))
 		if culture_open: taiwan_activities.advance_time(delta)
-	if not play_started or get_tree().paused:
-		last_frame_time_us = 0
-		return
+	if not play_started or get_tree().paused: return
 	if not expansion_complete and (absf(player.global_position.x)>145 or absf(player.global_position.z)>145):
 		# Outer scenery/colliders are committed together, district by district.
 		# Keep the player on known core ground until that full world is ready.
@@ -422,8 +521,15 @@ func _process(delta: float) -> void:
 			boundary_position = Vector3(-56,.2,52)
 		player.global_position = boundary_position
 		player.velocity = Vector3.ZERO
-		_notice("周邊街區還在準備，先在這一區行動。")
+		_notice("外圍街區還在載入，先在這一區繞繞。")
 	seconds_played += delta
+	if crew.tick(delta):
+		crew_changed()
+		_play_sfx("objective")
+		if save_error == OK:
+			hud.show_toast("%s帶回第 %d 封信，補給金 +%d" % [crew.helper(),crew.found,50 if crew.found == 2 else 60])
+	if _shop_camera and (seconds_played >= 1.85 or Vector2(player.velocity.x, player.velocity.z).length_squared() > 0.5 or player._look_hold > 0.0 or player.mounted_vehicle):
+		_end_shop_shot()
 	if revisits: revisits.advance(delta)
 	taiwan_life.advance_time(delta)
 	street_state.advance(delta)
@@ -431,18 +537,19 @@ func _process(delta: float) -> void:
 	district_systems.record_walk(player.global_position,delta,player.mounted_vehicle==null,player.is_on_floor())
 	optional.advance_time(delta)
 	content_world.step(delta)
-	var now_us: int = Time.get_ticks_usec()
-	if last_frame_time_us > 0:
-		samples.append(float(now_us - last_frame_time_us) / 1000.0)
-	last_frame_time_us = now_us
-	if samples.size() > 18000:
-		samples.pop_front()
 	heat_clock += delta
 	if heat_clock > 10.0:
 		heat_clock = 0
 		heat = maxf(0.0, heat - 1.0)
 	missions.scores["heat_level"] = int(ceil(heat))
+	chapter_field.tick(delta)
+	if get_tree().paused: return
 	var active_target: String = missions.get_target_key()
+	if missions.mission_index == 1 and missions.current_objective == 0:
+		active_target = _approach_station(active_target)
+	if chapter_two.running():
+		targets["chapter_two"] = chapter_field.target_position()
+		active_target = "chapter_two"
 	if optional.status == "active":
 		var optional_targets: Array[String] = optional.get_active_target_keys()
 		if not optional_targets.is_empty(): active_target = optional_targets[0]
@@ -456,47 +563,73 @@ func _process(delta: float) -> void:
 		active_target = "custom_waypoint"
 		if Vector2(player.position.x,player.position.z).distance_to(street_state.waypoint)<3:
 			street_state.has_waypoint = false
-			_notice("已到達自訂目的地，恢復任務導引")
+			_notice("到了")
 	if investigations and investigations.pending() >= 0:
 		targets["investigation"] = investigations.target_position()
 		active_target = "investigation"
 	elif investigations and not investigations.street_result().is_empty() and not investigations.street_at_source:
 		targets["investigation"] = investigations.result_position()
 		active_target = "investigation"
+	if crew.guided:
+		active_target = _crew_target()
+		if targets.has(active_target) and player.global_position.distance_to(targets[active_target]) < 2.65:
+			if is_instance_valid(player.mounted_vehicle):
+				if info_time <= 0.0: _notice("到了，先下車再查看。")
+			else:
+				crew.guided = false
+				_notice("到了，靠近後點互動。" if touch_controls.enabled else "到了，按 E 查看。")
 	targets["car"] = car.position
 	targets["bicycle"] = bicycle.position
 	for id: String in guards:
 		targets[id] = guards[id].position
-	if targets.has(active_target):
-		hud.set_map_markers(Vector2(player.global_position.x, player.global_position.z), Vector2(targets[active_target].x, targets[active_target].z))
-	_update_guidance(active_target)
+	hud.set_map_markers(Vector2(player.global_position.x, player.global_position.z), Vector2(targets[active_target].x, targets[active_target].z) if targets.has(active_target) else Vector2.INF)
+	_update_guidance(active_target,delta)
 	_update_interaction()
 	_update_routes()
 	var prompt := ""
 	if nearest:
 		var event_type: Variant = nearest.get("event_name")
-		prompt = ("左鍵｜" if event_type in ["practice_hit", "destroy_target", "sandbox"] else "E｜") + _caption(nearest)
+		prompt = ("左鍵｜" if event_type in HITTABLE else "E｜") + _caption(nearest)
 	elif nearest_vehicle:
 		prompt = "F｜騎自行車" if nearest_vehicle == bicycle else "F｜上車"
+	if nearest and nearest.get("verb") != null: prompt = "E｜%s｜%s" % [nearest.verb,nearest.caption]
 	if player.get("mounted_vehicle") != null:
-		prompt = "F 下車　Space 煞車　R 取回載具"
+		prompt = "F 下車　Space 煞車　R 把車拉回來"
+	hud.notice_active = info_time > 0
 	if info_time > 0:
-		info_time -= delta
+		if not hud.notice_waits(): info_time -= delta
 		prompt = info_text
 	if touch_controls.enabled:
-		prompt = prompt.replace("左鍵｜","點攻擊｜").replace("E｜","點互動｜").replace("F｜","點上下車｜")
-		if player.mounted_vehicle: prompt = "點上下車可下車｜跳／煞可煞車｜取回可重置"
+		prompt = prompt.replace("左鍵｜","點攻擊｜").replace("E｜","點互動｜").replace("F｜","")
+		if player.mounted_vehicle and not hud.notice_active: prompt = "搖桿往前是油門，往後是倒車"
+		touch_controls.set_weapon(player.equipped_weapon)
+		touch_controls.set_vehicle_context(("bicycle" if player.mounted_vehicle == bicycle else "car") if player.mounted_vehicle else "" if nearest_vehicle == null else "bicycle" if nearest_vehicle == bicycle else "car")
 		var verb := ""
-		if nearest: verb = "攻擊" if nearest.get("event_name") in ["practice_hit","destroy_target","sandbox"] else "交談" if nearest.get("event_name") == "talk_mei" else "互動"
+		if nearest: verb = "攻擊" if nearest.get("event_name") in HITTABLE else "交談" if nearest.get("event_name") == "talk_mei" else str(nearest.verb) if nearest.get("verb") != null else "互動"
+		if nearest and nearest==objects.get("mei") and fraud_case.stage in [2,3]:verb="續核對"
+		if nearest and nearest == objects.get("fake_sign") and _can_damage_object("fake_sign"): verb = "斷電"
 		if nearest and not player.mounted_vehicle:
-			prompt = ("點攻擊｜" if verb == "攻擊" else "點互動｜")+_caption(nearest)
+			# R11: the prompt names the same word the yellow action button shows.
+			# 短提示和「點交談」上下兩行一起顯示；對話比較長，先讓它講完，黃鍵上仍寫著動作。
+			var action := "點交談，跟美晴核對收據" if verb=="交談" and active_target=="mei" else touch_prompt(verb,_caption(nearest))
+			if not hud.notice_active: prompt = action
+			elif info_text.length() <= 30 and not info_text.contains("\n") and get_viewport().get_visible_rect().size.y >= 480: prompt = info_text+"\n"+action
 		if revisits and revisits.is_near(player.global_position,player.mounted_vehicle == null):
 			verb = "核對" if revisits.step == 1 else "記錄"
-			prompt = "點右下綠鍵｜"+revisits.active_text()
+			if not hud.notice_active: prompt = "點右下黃鍵｜"+revisits.active_text()
 		touch_controls.set_interaction_context(verb if verb != "攻擊" else "")
-		touch_controls.set_action_context((nearest != null and nearest.get("event_name") in ["practice_hit","destroy_target","sandbox"]) or not guards.values().filter(func(g: Node3D) -> bool: return g.global_position.distance_to(player.global_position) < 8.0).is_empty(),player.mounted_vehicle != null)
+		touch_controls.set_action_context(not player.equipped_weapon.is_empty() and ((nearest != null and (nearest.get("event_name") in HITTABLE or nearest.get("event_name") in EITHER_WAY)) or not guards.values().filter(func(g: Node3D) -> bool: return g.visible and g.health > 0 and g.global_position.distance_to(player.global_position) < 8.0).is_empty() or chapter_field.fighting()),player.mounted_vehicle != null)
+		if player.mounted_vehicle == car:
+			touch_controls.show_parking_action(absf(car.speed_mps) > 2.8 or (car.parking and absf(car.speed_mps) > 0.1))
+		if touch_controls._context_attack and not player.mounted_vehicle:
+			var threat := false
+			for enemy: Node3D in guards.values() + chapter_field.guards:
+				if is_instance_valid(enemy) and enemy.global_position.distance_squared_to(player.global_position) < 5.3 and enemy.punch_winding_up():
+					threat = true
+					break
+			touch_controls.combat_cue(player.step_ready(), player.can_counter(), threat, player.can_throw(), player.can_parry())
 	if investigations and investigations.nearby(player.global_position,player.mounted_vehicle == null):
-		prompt = "點互動留證｜"+investigations.definition().documents[investigations.pending()].place if touch_controls.enabled else "E｜核對新案件原件"
+		prompt = "點留證｜"+investigations.definition().documents[investigations.pending()].place if touch_controls.enabled else "E｜收下這份文件"
 		touch_controls.set_interaction_context("留證")
 	if investigations.street_at_source and not investigations.street_result().is_empty():
 		touch_controls.set_interaction_context("互動")
@@ -509,34 +642,42 @@ func _process(delta: float) -> void:
 		vehicle_caption = "car"
 	elif player.get("mounted_vehicle") == bicycle:
 		vehicle_caption = "bicycle"
-	hud.update_status(float(health_value if health_value != null else 100), String(weapon_value if weapon_value != null else "none"), int(ceil(heat)), vehicle_caption, prompt)
+	var street_cue := false
+	if not hud.notice_active and touch_controls.enabled:
+		if player.mounted_vehicle == car and expansion_complete:
+			var road_note: String = city_life.junction.driver_hint(car)
+			if not road_note.is_empty():
+				street_cue = true
+				prompt = road_note
+		elif not player.mounted_vehicle and nearest and nearest.get("event_name") == "street_hit":
+			street_cue = true
+	hud.update_status(float(health_value if health_value != null else 100), String(weapon_value if weapon_value != null else "none"), int(ceil(heat)), vehicle_caption, prompt, street_cue)
 	hud.update_survival(player.stamina,player.maximum_stamina,street_state.time_text(),touch_controls.enabled)
 	hud.update_world_vehicles(Vector2(car.position.x,car.position.z),Vector2(bicycle.position.x,bicycle.position.z))
 	if player.global_position.y < -12 or absf(player.global_position.x) > WORLD_RADIUS or absf(player.global_position.z) > WORLD_RADIUS:
 		if player.mounted_vehicle: player.mounted_vehicle.reset()
 		player.global_position = Vector3(-56, 0.2, 52)
 		player.velocity = Vector3.ZERO
-		_notice("已返回安全街區")
+		_notice("走太遠了，先帶你回車店")
 
 func _create_lighting() -> void:
 	var world := WorldEnvironment.new()
 	district_environment = world
 	var env := Environment.new()
 	var software: bool = _startup_progress != null and _startup_progress._software_renderer
-	env.background_mode = Environment.BG_COLOR if software else Environment.BG_SKY
+	env.background_mode = Environment.BG_SKY
 	env.background_color = Color("af927e")
 	var sky := Sky.new()
 	# The iOS Simulator uses Apple's software OpenGL renderer. The authored
 	# panorama remains the background; mobile lighting already uses a color
 	# ambient, so do not bake an unused full-size reflection cubemap on camera creation.
-	if OS.has_feature("mobile"):
+	if OS.has_feature("mobile") or software:
 		sky.radiance_size = Sky.RADIANCE_SIZE_32
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var sky_material := PanoramaSkyMaterial.new()
-	if not software:
-		sky_material.panorama = load("res://assets/art/r8/dusk-sky.webp")
-		sky.sky_material = sky_material
-		env.sky = sky
+	sky_material.panorama = load("res://assets/art/r8/dusk-sky.webp")
+	sky.sky_material = sky_material
+	env.sky = sky
 	# R1: sky-tinted ambient (mixed with a warm fill colour) instead of a flat
 	# grey fill, mild glow for the guidance beacon/sparks and a gentle grade.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -560,7 +701,7 @@ func _create_lighting() -> void:
 		env.glow_enabled = false
 		env.adjustment_enabled = false
 		env.fog_enabled = false
-		BootTraceScript.mark("software_3d_budget", {"resolution_scale":0.5,"materials":"unshaded_textured","sky":"clear_color"})
+		BootTraceScript.mark("software_3d_budget", {"resolution_scale":0.5,"materials":"unshaded_textured","sky":"panorama"})
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
@@ -569,8 +710,34 @@ func _create_lighting() -> void:
 	sun.rotation_degrees = Vector3(-37, -32, 0)
 	sun.light_color = Color(1.0, 0.86, 0.69)
 	sun.light_energy = 0.75
-	sun.shadow_enabled = not low_quality
+	sun.shadow_enabled = false
+	sun.shadow_bias = 0.055
+	sun.shadow_normal_bias = 1.25
+	sun.directional_shadow_fade_start = 0.72
 	add_child(sun)
+	# 燈掛在工作區的街道側，斜照美晴和工作檯。背後原有店燈仍打在玻璃上。
+	_shop_key = SpotLight3D.new()
+	_shop_key.name = "BenchLight"
+	_shop_key.position = Vector3(-53.15, 2.95, 55.0)
+	_shop_key.spot_range = 5.8
+	_shop_key.spot_angle = 42.0
+	_shop_key.spot_attenuation = 0.60
+	_shop_key.light_specular = 0.18
+	_shop_key.shadow_enabled = false
+	add_child(_shop_key)
+	_shop_key.look_at(Vector3(-52.0, 1.38, 57.2))
+	_edge_light = DirectionalLight3D.new()
+	_edge_light.name = "SkyBounce"
+	_edge_light.shadow_enabled = false
+	_edge_light.light_specular = 0.22
+	add_child(_edge_light)
+
+## 只讓太陽投影。手機用單張近景陰影，桌機高畫質才分兩段畫到遠處。
+func _set_sun_budget() -> void:
+	var wide: bool = street_state.quality == "quality" and bool(_device_settings.get("shadows", false))
+	district_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if wide else DirectionalLight3D.SHADOW_ORTHOGONAL
+	district_sun.directional_shadow_max_distance = 58.0 if wide else (31.0 if street_state.quality == "quality" else 22.0)
+	district_sun.shadow_enabled = street_state.quality != "performance" and not _startup_progress._software_renderer
 
 func _create_world() -> bool:
 	if not _startup_progress.running(): return false
@@ -614,15 +781,17 @@ func _create_world() -> bool:
 	if not await _startup_progress.checkpoint(): return false
 	_ground(Vector3(37, 0.055, 32), Vector3(49, 0.1, 43), Color(0.67, 0.67, 0.61))
 	if not await _startup_progress.checkpoint(): return false
-	_place("office_lobby", Vector3(38, 0.1, 28))
+	_dress_office(_place("office_lobby", Vector3(38, 0.1, 28)))
 	if not await _startup_progress.checkpoint(): return false
 	for i: int in range(14):
 		var z: float = -115.0 + float(i) * 17.0
-		_place("tree", Vector3(11, 0.04, z))
+		# 中央幹道和南北兩條環路的行穿線要留空，燈桿也得避開車道。
+		if absf(z) < 10.0 or absf(absf(z) - 76.0) < 9.0: continue
+		_street_tree(Vector3(11, 0.04, z))
 		if not await _startup_progress.checkpoint(): return false
-		_place("tree", Vector3(-11, 0.04, z))
+		_street_tree(Vector3(-11, 0.04, z))
 		if not await _startup_progress.checkpoint(): return false
-		if i % 2 == 0:
+		if i % 2 == 0 and absf(z + 5.0) > 9.0 and absf(absf(z + 5.0) - 76.0) > 7.0:
 			_place("streetlight", Vector3(10, 0.04, z + 5))
 			if not await _startup_progress.checkpoint(): return false
 	for p: Vector3 in [Vector3(-52, 0, 39), Vector3(21, 0, 20), Vector3(59, 0, 21), Vector3(-38, 0, -15)]:
@@ -630,58 +799,89 @@ func _create_world() -> bool:
 		if not await _startup_progress.checkpoint(): return false
 		_place("bench", p + Vector3(3, 0, 1))
 		if not await _startup_progress.checkpoint(): return false
-	_add_object("mei", "美晴車店｜交談", "talk_mei", "desk", Vector3(-52, 0.10, 57), Vector3(1.5, 1.0, 0.8))
+	_add_object("mei", "美晴車店｜交談", "talk_mei", "", Vector3(-52, 0.10, 57), Vector3(1.5, 1.0, 0.8))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("supply_shop", "美晴補給台｜補給與整備", "supply_menu", "desk", Vector3(-58,0.10,57),Vector3(1.5,1.0,0.8))
+	_add_object("supply_shop", "美晴車店｜進店、換裝", "supply_menu", "", Vector3(-58,0.10,57),Vector3(1.5,1.0,0.8))
+	PropsScript.place(self, "supply_cabinet", Vector3(-58.6, 0.13, 60.35), 180.0)
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("phone", "查看失聯訊息", "read_phone", "display", Vector3(-54, 0.10, 59), Vector3(0.5, 1.0, 0.4))
+	for marker: Array in [
+		["crew_lane","麵攤後巷｜看取件單",Crew.POINTS[1],"delivery_table"],
+		["crew_up","車店樓梯｜上樓",Crew.POINTS[2],"side_gate"],
+		["crew_down","樓梯口｜下樓",Vector3(-60.5,8.02,65.2),"side_gate"],
+		["crew_roof","頂樓｜收信",Vector3(-49.0,8.02,65.0),"park_table"]]:
+		_add_object(marker[0],marker[1],"visit_crew","",marker[2],Vector3(0.92,0.85,0.64))
+		PropsScript.dress_as(self,objects[marker[0]],marker[3],180.0)
+		if not await _startup_progress.checkpoint(): return false
+	# Keep the walk from the stairwell to the letter clear along z = 65.
+	for furnishing: Array in [
+		["street_planter",-47.5,67.6,25.0],
+		["park_bench",-50.1,67.2,180.0],
+		["street_planter",-59.3,62.1,12.0],
+		["park_bench",-56.9,62.1,0.0],
+		["street_planter",-55.1,62.0,-16.0],
+		["wood_crate",-51.8,62.3,-8.0],
+		["wood_crate",-50.9,62.1,4.0],
+		["street_planter",-49.1,62.1,17.0]]:
+		var prop := PropsScript.place(self,furnishing[0],Vector3(furnishing[1],8.0,furnishing[2]),furnishing[3])
+		PropsScript._solid(prop,PropsScript._height(prop))
+		if not await _startup_progress.checkpoint(): return false
+	PropsScript.place(self,"water_case",Vector3(-51.8,8.36,62.3),-8.0)
+	PropsScript.place(self,"meal_bag",Vector3(-50.9,8.36,62.1),4.0)
+	_add_object("phone", "查看失聯訊息", "read_phone", "", Vector3(-54, 0.10, 59), Vector3(0.5, 1.0, 0.4))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("wrench", "借用扳手", "pickup_wrench", "wrench", Vector3(-48, 0.25, 56), Vector3(0.7, 0.5, 0.4))
+	_add_object("wrench", "借用扳手", "pickup_wrench", "", Vector3(-48, 0.25, 56), Vector3(0.7, 0.5, 0.4))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("practice_1", "練習目標 A", "practice_hit", "barrier", Vector3(-44, 0.05, 53), Vector3(1, 1.1, 0.4), true)
+	_add_object("practice_1", "練習用的輪胎堆", "practice_hit", "", Vector3(-44, 0.05, 53), Vector3(1, 1.1, 0.4), true)
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("practice_2", "練習目標 B", "practice_hit", "barrier", Vector3(-41, 0.05, 53), Vector3(1, 1.1, 0.4), true)
+	_add_object("practice_2", "練習用的輪胎堆", "practice_hit", "", Vector3(-41, 0.05, 53), Vector3(1, 1.1, 0.4), true)
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("service_gate", "替代路線｜側門", "alternate_route", "barrier", Vector3(-21, 0.1, -14), Vector3(1.4, 1.4, 0.3))
+	_add_object("service_gate", "側門｜從旁邊繞進去", "alternate_route", "", Vector3(-21, 0.1, -14), Vector3(1.4, 1.4, 0.3))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("fake_sign", "恆曜假客服招牌", "disable_sign", "sign", Vector3(-37, 0.1, -21), Vector3(2.6, 1.7, 0.5), true)
+	_add_object("fake_sign", "恆曜假客服招牌", "disable_sign", "", Vector3(-37, 0.1, -21), Vector3(2.6, 1.7, 0.5), true)
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("pass", "前站通行物", "collect_pass", "display", Vector3(-33, 0.15, -26), Vector3(0.6, 0.8, 0.5))
+	_add_object("pass", "前站通行證", "collect_pass", "", Vector3(-33, 0.15, -26), Vector3(0.6, 0.8, 0.5))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("summary", "保存留言摘要", "collect_evidence", "display", Vector3(-40, 0.15, -26), Vector3(0.7, 0.8, 0.5))
+	_add_object("summary", "保存留言摘要", "collect_evidence", "", Vector3(-40, 0.15, -26), Vector3(0.7, 0.8, 0.5))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("mei_shop", "車店集合點", "return_shop", "sign", Vector3(-56, 0.1, 43), Vector3(1.1, 1.2, 0.3))
+	_add_object("mei_shop", "車店集合點", "return_shop", "", Vector3(-56, 0.1, 43), Vector3(1.1, 1.2, 0.3))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("shift_note", "保存輪班便條", "collect_evidence", "display", Vector3(27, 0.1, 31), Vector3(0.6, 1.0, 0.5))
+	_add_object("shift_note", "保存輪班便條", "collect_evidence", "", Vector3(27, 0.1, 31), Vector3(0.6, 1.0, 0.5))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("branch_console", "選擇行動重心｜E", "branch_menu", "display", Vector3(32, 0.1, 25), Vector3(0.8, 1.2, 0.5))
+	_add_object("branch_console", "前站總開關｜決定怎麼動手", "branch_menu", "", Vector3(32, 0.1, 25), Vector3(0.8, 1.2, 0.5))
 	if not await _startup_progress.checkpoint(): return false
 	for i: int in range(1, 4):
-		_add_object("equipment_%d" % i, "詐團設備 %d" % i, "destroy_target", ["server", "desk", "display"][i - 1], Vector3(37 + i * 3, 0.1, 23), Vector3(1.5, 1.6, 0.8), true)
+		_add_object("equipment_%d" % i, ["詐騙主機", "電話桌", "群發簡訊機"][i - 1], "destroy_target", "", Vector3(37 + i * 3, 0.1, 23), Vector3(1.5, 1.6, 0.8), true)
 		if not await _startup_progress.checkpoint(): return false
-	_add_object("record_1", "保存紀錄 A", "collect_evidence", "display", Vector3(28, 0.15, 19), Vector3(0.6, 0.9, 0.5), true)
+	_add_object("record_1", "名冊檔案袋", "collect_evidence", "", Vector3(28, 0.15, 19), Vector3(0.6, 0.9, 0.5), true)
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("record_2", "保存紀錄 B", "collect_evidence", "display", Vector3(31, 0.15, 19), Vector3(0.6, 0.9, 0.5), true)
+	_add_object("record_2", "帳務報表", "collect_evidence", "", Vector3(31, 0.15, 19), Vector3(0.6, 0.9, 0.5), true)
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("console", "中止前站營運", "disable_console", "server", Vector3(47, 0.1, 18), Vector3(1.2, 1.6, 0.8))
+	_add_object("console", "前站總電源｜拉下來", "disable_console", "", Vector3(47, 0.1, 18), Vector3(1.2, 1.6, 0.8))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("bat_pickup", "撿取球棒", "pickup_weapon", "bat", Vector3(-22, 0.15, 14), Vector3(0.7, 0.5, 0.4))
+	_add_object("bat_pickup", "撿起球棒", "pickup_weapon", "", Vector3(-22, 0.15, 14), Vector3(0.7, 0.5, 0.4))
 	if not await _startup_progress.checkpoint(): return false
-	_add_object("pulse_pickup", "撿取虛構脈衝器具", "pickup_weapon", "pulse", Vector3(19, 0.15, 22), Vector3(0.7, 0.5, 0.4))
+	_add_object("pulse_pickup", "撿起電擊器", "pickup_weapon", "", Vector3(19, 0.15, 22), Vector3(0.7, 0.5, 0.4))
 	if not await _startup_progress.checkpoint(): return false
-	for i: int in range(8):
-		var model_name: String = ["barrier", "glass", "desk", "sign", "server", "display"][i % 6]
-		_add_object("sandbox_%d" % i, "沙盒試打物", "sandbox", model_name, Vector3(80 + (i % 4) * 4, 0.1, 31 + (i / 4) * 6), Vector3(1.0, 1.5, 0.5), true)
+	# 恆曜擺在街上的招生看板，拆滿八樣就完成街區挑戰。編號沿用舊存檔的寫法。
+	for i: int in SCAM_BOARDS.size():
+		var spot: Vector3 = SCAM_BOARDS[i]
+		_add_object("sandbox_%d" % i, "恆曜招生看板", "scam_board", "", Vector3(spot.x, 0.1, spot.y), Vector3(1.0, 1.5, 0.5), true)
 		if not await _startup_progress.checkpoint(): return false
 	var routes: Array[Vector3] = [Vector3(-75, 0.1, 25), Vector3(-75, 0.1, -55), Vector3(-15, 0.1, -75)]
 	for i: int in range(3):
 		targets["route_%d" % (i + 1)] = routes[i]
-		_marker("路標 %d" % (i + 1), routes[i], Color(1.0, 0.67, 0.24))
+		PropsScript.place(self, "route_cone", routes[i] + Vector3(1.6, -0.04, 0.6), 30.0 * i)
 		if not await _startup_progress.checkpoint(): return false
 	targets["safe_point"] = Vector3(-46, 0.1, 42)
-	_marker("撤離安全點", targets["safe_point"], Color(0.30, 0.95, 0.65))
+	PropsScript.place(self, "safe_corner", targets["safe_point"] + Vector3(2.2, -0.04, 1.4), 200.0)
 	if not await _startup_progress.checkpoint(): return false
 	return _startup_progress.running()
+
+func _street_tree(where: Vector3) -> void:
+	var tree := _place("tree", where)
+	if not tree: return
+	tree.rotation.y = PropsScript.tree_yaw(where)
+	tree.scale = Vector3.ONE*(0.94+0.05*float(posmod(int(where.z),4)))
 
 func _create_vehicles() -> bool:
 	car = VehicleScript.new()
@@ -701,6 +901,7 @@ func _create_vehicles() -> bool:
 	bicycle.setup_visual(_model("bicycle"))
 	targets["car"] = car.position
 	targets["bicycle"] = bicycle.position
+	for vehicle: CharacterBody3D in [car, bicycle]: vehicle.exit_blocked.connect(_notice)
 	return true
 
 func _create_guards() -> bool:
@@ -712,7 +913,7 @@ func _create_guards() -> bool:
 		add_child(guard)
 		guard.target = player
 		guard.visible = false; guard.process_mode = Node.PROCESS_MODE_DISABLED
-		_deferred_actor_visuals.append({"node":guard,"model":"guard","guard":true})
+		_deferred_actor_visuals.append({"node":guard,"model":guard.actor_key(),"guard":true})
 		guard.add_child(ContactShadowScript.new())
 		var patrol: Array[Vector3] = [guard.position, guard.position + Vector3(6, 0, 4)]
 		guard.patrol_points = patrol
@@ -720,6 +921,7 @@ func _create_guards() -> bool:
 		guards[guard.name] = guard
 		targets[guard.name] = guard.position
 		if not await _startup_progress.checkpoint(1,true): return false
+	preload("res://scripts/combat/street_prop.gd").place_at_gate(self)
 	return true
 
 func _create_rescues() -> bool:
@@ -727,7 +929,7 @@ func _create_rescues() -> bool:
 	for id: String in positions:
 		var person: CharacterBody3D = RescueScript.new()
 		person.process_mode = Node.PROCESS_MODE_PAUSABLE
-		var characters: Dictionary = {"rescue_A":"civilian_human","rescue_B":"zhou_human","extra_A":"yuan_human","extra_B":"civilian_human"}
+		var characters: Dictionary = {"rescue_A":"civilian_human","rescue_B":"ch2_zhou","extra_A":"yuan_human","extra_B":"extra_uncle"}
 		person.configure(id, null)
 		person.visible = false; person.process_mode = Node.PROCESS_MODE_DISABLED
 		_deferred_actor_visuals.append({"node":person,"model":characters[id],"guard":false})
@@ -743,10 +945,7 @@ func _create_rescues() -> bool:
 
 func _add_object(id: String, caption: String, event: String, model_name: String, p: Vector3, size: Vector3, can_break: bool = false) -> void:
 	var object: StaticBody3D = ObjectScript.new()
-	object.configure(id, caption, event, _model(model_name), size, can_break)
-	if id in ["mei","supply_shop"] and object.visual:
-		preload("res://scripts/world/street_art.gd").dress_counter(object.visual)
-		object.visual.visible = false
+	object.configure(id, caption, event, _model(model_name) if not model_name.is_empty() else null, size, can_break)
 	object.damage_gate = _can_damage_object
 	add_child(object)
 	object.position = p
@@ -754,12 +953,15 @@ func _add_object(id: String, caption: String, event: String, model_name: String,
 	object.text_label.font_size = 26
 	object.text_label.pixel_size = 0.007
 	object.text_label.visible = false
-	if id == "wrench" and object.visual: object.visual.visible = false
 	object.used.connect(_use_object)
 	object.destroyed.connect(_destroyed_object)
 	object.hit_received.connect(_hit_object)
 	objects[id] = object
 	targets[id] = p
+	if id.begins_with("sandbox_"):
+		var index := int(id.trim_prefix("sandbox_"))
+		PropsScript.dress_as(self, object, ["scam_a", "scam_b", "scam_c"][index % 3], SCAM_BOARDS[index].z)
+	elif PropsScript.SETS.has(id) and not id.begins_with("SIDE_") and not id.begins_with("ACT_") and id != "optional_board": PropsScript.dress(self, object)
 
 func _ground(p: Vector3, size: Vector3, color: Color, solid: bool = true) -> void:
 	var body := StaticBody3D.new()
@@ -777,7 +979,7 @@ func _ground(p: Vector3, size: Vector3, color: Color, solid: bool = true) -> voi
 		material.albedo_texture = _ground_grain()
 		material.uv1_triplanar = true
 		material.uv1_world_triplanar = true
-		material.uv1_scale = Vector3.ONE * 0.6
+		material.uv1_scale = Vector3.ONE * 0.16
 	render.material_override = material
 	body.add_child(render)
 	if solid:
@@ -788,28 +990,42 @@ func _ground(p: Vector3, size: Vector3, color: Color, solid: bool = true) -> voi
 		body.add_child(collision)
 	add_child(body)
 
-func _ground_grain() -> NoiseTexture2D:
-	if _ground_texture: return _ground_texture
-	var noise := FastNoiseLite.new()
-	noise.seed = 77
-	noise.frequency = 0.09
-	noise.fractal_octaves = 4
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.86, 0.86, 0.84))
-	ramp.set_color(1, Color(1.0, 1.0, 0.98))
-	_ground_texture = NoiseTexture2D.new()
-	_ground_texture.width = 256
-	_ground_texture.height = 256
-	_ground_texture.seamless = true
-	_ground_texture.noise = noise
-	_ground_texture.color_ramp = ramp
-	_ground_texture.generate_mipmaps = true
-	return _ground_texture
+func _ground_grain() -> Texture2D:
+	return load("res://assets/art/r7/street-asphalt.webp") as Texture2D
+
+## 前站辦公室：地毯、木紋、漆牆和金屬各用真的材質，不再是整片素色。
+func _dress_office(model: Node3D) -> void:
+	if model == null: return
+	var looks: Dictionary = {}
+	for row: Array in [["carpet","res://assets/art/ch2/tex-carpet.webp",Color("5f6b78"),0.55,0.95,0.0],["wooddark","res://assets/art/ch2/tex-wood.webp",Color("8a6a4e"),0.7,0.55,0.0],
+		["wood","res://assets/art/ch2/tex-wood.webp",Color("b59a78"),0.7,0.55,0.0],["metaldark","",Color("33383d"),1.0,0.42,0.5],["metalmedium","",Color("5b6468"),1.0,0.45,0.4],["metal","",Color("aab1b2"),1.0,0.5,0.15],["plant","",Color("35552f"),1.0,0.85,0.0]]:
+		var look := StandardMaterial3D.new()
+		look.albedo_color = row[2]
+		if not str(row[1]).is_empty():
+			look.albedo_texture = load(str(row[1]))
+			look.uv1_triplanar = true
+			look.uv1_world_triplanar = true
+			look.uv1_scale = Vector3.ONE*float(row[3])
+		look.roughness = row[4]
+		look.metallic = row[5]
+		looks[row[0]] = look
+	for node: Node in model.find_children("*","MeshInstance3D",true,false):
+		var mesh := node as MeshInstance3D
+		for index: int in mesh.mesh.get_surface_count():
+			var source: Material = mesh.mesh.surface_get_material(index)
+			if source == null: continue
+			var part := source.resource_name.to_lower()
+			for key: String in looks:
+				if part.begins_with(key):
+					mesh.set_surface_override_material(index,looks[key])
+					break
 
 func _model(key: String) -> PackedScene:
-	if key == "hero": return _load_boot_model("res://assets/models/r10/hero_human.glb")
-	if key == "mei_human": return _load_boot_model("res://assets/models/r9/mei_human.glb")
-	var aliases: Dictionary = {"hero":"hero_human","guard":"guard_human","civilian":"civilian_human","office_tower_a":"urban_tower_a","office_tower_b":"urban_tower_b","office_tower_c":"urban_tower_c"}
+	if key == "car" and CarsScript.ready(): return CarsScript.scene("van")
+	if key == "civilian": key = "civilian_human"
+	if PeopleScript.known(key): return PeopleScript.scene(key)
+	var aliases: Dictionary = {"office_tower_a":"urban_tower_a","office_tower_b":"urban_tower_b","office_tower_c":"urban_tower_c"}
+	aliases.merge(PropsScript.ALIAS)
 	var upgraded: String = str(aliases.get(key,key))
 	if ResourceLoader.exists("res://assets/models/%s.glb" % upgraded): key = upgraded
 	var path := "res://assets/models/%s.glb" % key
@@ -830,6 +1046,8 @@ func _place(key: String, p: Vector3) -> Node3D:
 		return null
 	var model: Node3D = packed.instantiate() as Node3D
 	model.position = p
+	model.set_meta("street_kit",key)
+	if key == "streetlight": model.add_to_group("street_lamps")
 	add_child(model)
 	return model
 
@@ -867,26 +1085,16 @@ func _visual_bounds(root: Node3D) -> AABB:
 			queue.append(child)
 	return bounds
 
-func _marker(text: String, p: Vector3, color: Color) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.position = p + Vector3(0, 2.5, 0)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 32
-	label.pixel_size = 0.007
-	label.visibility_range_end = 55.0
-	label.modulate = color
-	if ResourceLoader.exists("res://assets/fonts/SevenDistrictSansTC-Regular.otf"):
-		label.font = load("res://assets/fonts/SevenDistrictSansTC-Regular.otf") as Font
-	add_child(label)
-
 func _new_game() -> void:
 	if not startup_complete: return
+	_end_shop_shot()
 	if play_started and not is_test_mode:
 		Engine.set_meta("seven_district_autostart", true)
 		Engine.set_meta("seven_district_preferences",street_state.to_dict())
 		get_tree().reload_current_scene()
 		return
+	_load_waiting = false
+	_title_settings.clear()
 	BootTraceScript.mark("shader_warmup_begin", {"kind":"first_visible_world_frame"})
 	if DisplayServer.get_name() != "headless": _startup_progress.prioritize_world_frame()
 	_set_title_world_hidden(false)
@@ -904,12 +1112,17 @@ func _new_game() -> void:
 	taiwan_life.reset()
 	taiwan_activities.reset()
 	district_systems.reset()
+	crew.restore({})
+	purse.reset()
+	_refresh_system_stats()
+	# 重新開始不會多出當天的廣告補給次數。
+	if reward_ads and reward_ads.native:
+		var earlier: Variant = SaveScript.load_state(_save_slot()).get("district_systems")
+		if earlier is Dictionary: district_systems.keep_supply_day(earlier.get("supply"))
 	street_state.hour = 17.25
 	street_state.has_waypoint = false
 	_apply_preferences()
-	for person: CharacterBody3D in people.values():
-		person.following = false
-		person.arrived = false
+	for person: CharacterBody3D in people.values(): person.set_progress(false, false)
 	player.clear_inventory()
 	player.restore_health()
 	car.force_release()
@@ -918,12 +1131,21 @@ func _new_game() -> void:
 	bicycle.reset()
 	_feedback_mission = 0
 	_feedback_objective = 0
+	_entry_tip = false
+	_fight_tip = false
+	_route_side = false
+	chapter_panel.dismiss()
+	chapter_two.reset()
+	chapter_field.stop()
 	missions.start_campaign()
+	_sync_sign()
 	if hud: hud.set_chain_progress(0)
 	if hit_feedback: hit_feedback.reset_combo()
-	if music: music.play("street")
-	player.global_position = Vector3(-56, 0.2, 52)
-	player.reset_view(PI+atan2(4.0,5.0))
+	if music: music.play("street_day")
+	# 美晴在 (-52,57)，新檔站在她面前的通行帶，第一步直接交談。
+	# 載入既有存檔仍使用玩家自己的座標。
+	player.global_position = Vector3(-53.40, 0.20, 55.45)
+	player.reset_view(PI+atan2(1.40,1.55))
 	player.velocity = Vector3.ZERO
 	checkpoint_state = _snapshot(false)
 	_announce_mission()
@@ -947,6 +1169,18 @@ func _record_world_frame() -> void:
 		BootTraceScript.mark("shader_warmup_end", {"frames_drawn":Engine.get_frames_drawn(),"draw_calls_3d":draws})
 		_startup_progress.release_world_frame_priority()
 		return
+
+# 封存不會替玩家取得下一件證物。只有本人按下帶路才轉動鏡頭，保留手動移動和舊標記。
+func _continue_case() -> void:
+	if not play_started or not fraud_case or fraud_case.stage!=4 or hud.get_menu_mode()!="case":return
+	_resume()
+	if missions.chapter_complete or missions.mission_index!=0 or missions.get_target_key()!="phone" or player.mounted_vehicle:return
+	_end_shop_shot()
+	var point:Vector3=targets["phone"]
+	var delta:=point-player.global_position
+	if delta.length_squared()>.04:player.reset_view(PI+atan2(delta.x,delta.z))
+	_update_guidance("phone")
+	_notice("跟著箭頭找桌上的手機" if delta.length()>3. else "點右下查看手機")
 
 func _case_changed() -> void:
 	_save(false)
@@ -972,6 +1206,22 @@ func _set_title_world_hidden(value: bool) -> void:
 	_title_world_hidden = value
 	visible = not value
 
+# UIKit 旋轉後，螢幕尺寸可能還保留直向數字。畫面與碰觸只使用同一個視窗的比例。
+static func mobile_view(pixels:Vector2i,dpi:float) -> Vector2i:
+	var ratio:=160./maxf(160.,dpi)
+	return Vector2i(maxi(1,roundi(pixels.x*ratio)),maxi(1,roundi(pixels.y*ratio)))
+
+func _sync_mobile_view() -> void:
+	var window:=get_window()
+	if not window or window.size.x<1 or window.size.y<1:return
+	var logical:=mobile_view(window.size,DisplayServer.screen_get_dpi())
+	if window.content_scale_aspect!=Window.CONTENT_SCALE_ASPECT_EXPAND:
+		window.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
+	if window.content_scale_size==logical:return
+	window.content_scale_size=logical
+	if device_profiles and not _device_settings.is_empty():
+		_device_changed(device_profiles.get_settings())
+
 func _initialize_device() -> void:
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	var touch: bool = DisplayServer.is_touchscreen_available()
@@ -986,12 +1236,12 @@ func _initialize_device() -> void:
 			requested = str(device.requested_profile)
 			viewport_size = Vector2(float(window.innerWidth),float(window.innerHeight))
 	elif OS.has_feature("mobile"):
-		var dpi: float = maxf(160,DisplayServer.screen_get_dpi())
-		viewport_size = Vector2(DisplayServer.screen_get_size())*(160.0/dpi)
-		hint = "phone" if minf(viewport_size.x,viewport_size.y)<600 else "tablet"
-		# Keep native UI coordinates in density-independent units, as the Web
-		# profiles already do. Canvas-items stretching preserves the 3D aspect.
-		get_window().content_scale_size = Vector2i(viewport_size)
+		_sync_mobile_view()
+		var native_window:=get_window()
+		if not native_window.size_changed.is_connected(_sync_mobile_view):
+			native_window.size_changed.connect(_sync_mobile_view,CONNECT_DEFERRED)
+		viewport_size=Vector2(native_window.content_scale_size)
+		hint="phone" if minf(viewport_size.x,viewport_size.y)<600 else "tablet"
 	device_profiles.initialize(viewport_size,touch,hint,not is_test_mode)
 	if requested in ["phone","tablet","desktop"]: device_profiles.set_profile(requested,not is_test_mode)
 	_device_changed(device_profiles.get_settings())
@@ -1001,31 +1251,56 @@ func _select_device(value: String) -> void:
 
 func _device_changed(settings: Dictionary) -> void:
 	_device_settings = settings.duplicate(true)
+	# 移動端也保留大樓的投影資格，實際距離和開關統一由太陽控制。
+	_device_settings["world_shadows"] = not _startup_progress._software_renderer
 	if not expansion_complete and is_instance_valid(taiwan_expansion):
-		taiwan_expansion.seed_streaming_profile(settings)
+		taiwan_expansion.seed_streaming_profile(_device_settings)
 	if not player or not hud or not touch_controls: return
+	var cut := _cutouts()
+	touch_controls.side_cutout = cut.x
+	touch_controls.safe_insets = Vector4(0,cut.y,0,cut.z)
+	hud.insets = Vector2(cut.x,cut.y)
 	touch_controls.set_profile(settings)
 	touch_controls.set_enabled(str(settings.get("input_mode","keyboard_mouse"))=="touch")
 	hud.set_device_profile(settings)
 	if expansion_complete:
 		taiwan_world.apply_profile(settings)
-		taiwan_expansion.apply_profile(settings)
+		taiwan_expansion.apply_profile(_device_settings)
 	device_profiles.apply_scene(self,player)
-	district_sun.shadow_enabled = street_state.quality=="quality" and bool(settings.get("shadows",false))
+	_set_sun_budget()
 	player.mouse_sensitivity = .003*float(settings.get("sensitivity",1))
 	if settings.has("muted"): AudioServer.set_bus_mute(0,bool(settings["muted"]))
+	_match_device_choices(settings)
 	_emit_web_state()
 
+## 聲音和視角速度跟著裝置走，設定頁上打勾的那一項要和實際一致。
+func _match_device_choices(settings: Dictionary) -> void:
+	street_state.muted = bool(settings.get("muted",false))
+	street_state.sensitivity = clampf(float(settings.get("sensitivity",1)),0.7,1.4) # 存檔只收這個範圍
+
+## 瀏海、動態島和底部手勢條佔掉的寬度，換算成畫面座標：x 是橫拿時的左右，y 是上方，z 是下方。
+## 左右取大的那邊，翻轉 180 度也不用重排。
+func _cutouts() -> Vector3:
+	if not OS.has_feature("mobile"): return Vector3.ZERO
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	if screen.x <= 0.0 or safe.size.x <= 0: return Vector3.ZERO
+	var view := get_viewport().get_visible_rect().size
+	var side := clampf(maxf(safe.position.x,screen.x-safe.end.x)/screen.x,0.0,0.12)*view.x
+	var top := clampf(safe.position.y/screen.y,0.0,0.12)*view.y
+	var bottom := clampf((screen.y-safe.end.y)/screen.y,0.0,0.08)*view.y
+	return Vector3(side,top,bottom)
+
 func _outer_world_loading_notice() -> void:
-	var message := "周邊街區還在準備，稍後就能使用這項功能。"
+	var message := "外圍街區還在載入，等一下就能用。"
 	_notice(message)
 	if hud: hud.show_message(message)
 
 func _open_life() -> void:
-	if play_started: hud.show_life_phone()
+	if play_started: hud.show_book("now")
 
 func _open_activities() -> void:
-	if play_started: activity_panel.show_directory()
+	if play_started: hud.show_book("play")
 
 func _open_station_activity(id: String) -> void:
 	if play_started and taiwan_activities.activities.has(id): activity_panel.show_activity(id)
@@ -1056,7 +1331,7 @@ func _visit_activity_station(id: String) -> void:
 
 func _cancel_activity() -> void:
 	taiwan_activities.cancel()
-	activity_panel.show_directory()
+	hud.show_book("play")
 
 func _resume_activity() -> void:
 	if taiwan_activities.status=="active" and taiwan_activities.activities[taiwan_activities.active_id]["kind"]!="walk": taiwan_activities.cancel()
@@ -1069,15 +1344,15 @@ func _start_life_task(id: String) -> void:
 		return
 	if taiwan_life.start_task(id):
 		_resume()
-	else: hud.show_life_phone()
+	else: hud.show_book("now")
 
 func _choose_life_route(id: String) -> void:
 	if taiwan_life.choose_route(id): _resume()
-	else: hud.show_life_phone()
+	else: hud.show_book("now")
 
 func _cancel_life_task() -> void:
 	taiwan_life.cancel_task()
-	hud.show_life_phone()
+	hud.show_book("now")
 
 func _life_vehicle() -> String:
 	return "bicycle" if player.mounted_vehicle==bicycle else "car" if player.mounted_vehicle==car else "on_foot"
@@ -1090,7 +1365,7 @@ func _act_life_station(id: String, item: String = "", code: String = "") -> void
 	var accepted: bool = taiwan_life.handle_action(str(step.get("action","")),id,_life_vehicle(),player.global_position,item,code)
 	taiwan_life.set_paused(was_paused)
 	if accepted:
-		if taiwan_life.status=="choosing": hud.show_life_phone()
+		if taiwan_life.status=="choosing": hud.show_book("now")
 		else: _resume()
 	else: hud.show_life_station(id)
 
@@ -1101,13 +1376,16 @@ func _mark_life_station(id: String) -> void:
 	hud.show_district_map()
 
 func _discover_life_station(id: String) -> void:
-	if play_started: taiwan_life.discover_station(id,player.global_position)
+	if not play_started: return
+	if taiwan_life.discover_station(id,player.global_position): _tell("這一站收進生活相簿了")
+	elif taiwan_life.discovered_stations.has(id): _tell("這一站已經在相簿裡了")
+	else: _tell("太遠了，走到這一站旁邊再記")
 
 func _create_contact_people() -> bool:
 	var entries: Array = [
-		["mei_human",Vector3(-52,0.12,57),"美晴｜車店主理人"],
-		["yuan_human",Vector3(-99,0.06,98),"予安｜街區整理者"],
-		["zhou_human",Vector3(-48,0.06,40),"周成｜集合點"]
+		["mei_human",Vector3(-52,0.12,57),"美晴｜車店老闆"],
+		["ch2_yuan",Vector3(-99,0.06,98),"許予安｜地方記者"],
+		["ch2_zhou",Vector3(-48,0.06,40),"周成｜在這裡等人"]
 	]
 	for entry: Array in entries:
 		var model: Node3D = _place(str(entry[0]),entry[1])
@@ -1115,17 +1393,8 @@ func _create_contact_people() -> bool:
 		model.process_mode = Node.PROCESS_MODE_PAUSABLE
 		if str(entry[0])=="mei_human":
 			model.rotation.y = PI + atan2(4.0,5.0)
-			model.scale = Vector3.ONE*1.15
 			targets["mei"] = model.global_position
-			preload("res://scripts/world/opening_street.gd").dress_mei(model)
-			for mesh: Node in model.find_children("*","MeshInstance3D",true,false):
-				for i: int in mesh.mesh.get_surface_count():
-					var old: Material = mesh.get_active_material(i)
-					if old is StandardMaterial3D:
-						var face: StandardMaterial3D = old.duplicate()
-						face.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-						if old.resource_name.contains("Skin"): face.albedo_texture = load("res://assets/art/content-r13/meiqing-skin.png")
-						mesh.set_surface_override_material(i,face)
+			PeopleScript.hold(model,"res://assets/models/r14/wrench.glb","MeiHeldWrench")
 		model.add_child(ContactShadowScript.new())
 		contact_people.append(model)
 		var animations: Array[Node] = model.find_children("*","AnimationPlayer",true,false)
@@ -1153,27 +1422,101 @@ func _create_contact_people() -> bool:
 	return true
 
 func _is_near_supply_shop() -> bool:
-	return play_started and player.global_position.distance_to(Vector3(-58,0.1,57))<=6.0 and player.mounted_vehicle==null
+	return play_started and player.global_position.distance_to(Vector3(-57,0.1,57))<=8.0 and player.mounted_vehicle==null
+
+## 從店前上頂樓，室外地形沿用車店屋頂的碰撞。放棄帶路後恢復原本主線。
+func at_crew_site(place: String) -> bool:
+	if not play_started or is_instance_valid(player.mounted_vehicle): return false
+	var p := player.global_position
+	if place == "shop": return _is_near_supply_shop() and p.y < 2.5
+	if place == "lane": return p.distance_to(targets["crew_lane"]) <= 3.15
+	return place == "roof" and p.y > 7.5 and absf(p.x+54) < 8.1 and absf(p.z-65) < 4.1
+
+func crew_stairs(up: bool) -> void:
+	if not at_crew_site("shop" if up else "roof"):
+		_notice("先走到美晴車店門口。")
+		hud._resume()
+		return
+	_end_shop_shot()
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(-58.0,8.12,65.2) if up else Vector3(-59.6,0.18,55.4)
+	player.reset_view(-PI*0.5 if up else PI)
+	district_systems.reset_walk_sample()
+	hud._resume()
+	_notice("到右邊的桌子收信，回樓梯口能下樓。" if up else "回到車店了。")
+
+func crew_changed() -> bool:
+	_refresh_system_stats()
+	_save(false)
+	if save_error != OK: _tell("進度還沒存好，請在暫停選單再存一次。")
+	return save_error == OK
+
+func guide_crew() -> void:
+	if not crew.dispatch.is_empty() or crew.decision != "": return
+	crew.guided = true
+	hud._resume()
+	_notice(crew.task())
+
+func stop_crew_guide() -> void:
+	crew.guided = false
+	hud._resume()
+	_notice("回去追查前站。")
+
+func _crew_target() -> String:
+	if at_crew_site("roof"): return "crew_roof" if crew.found == 2 else "crew_down"
+	if crew.found == 1: return "crew_lane"
+	if crew.found == 2: return "crew_up"
+	return "supply_shop"
+
+func _after_defeat() -> void:
+	if not play_started or player.health > 0: return
+	_retry(true)
+	hud.show_recovery(crew.tuned,func() -> void:
+		crew.tuned = true
+		_refresh_system_stats()
+		player.set_stamina(player.maximum_stamina)
+		_save(false)
+		hud._resume()
+		_notice("美晴幫你調好背帶。體力上限現在是 %d。" % int(player.maximum_stamina) if save_error == OK else SaveScript.last_message))
+
 
 func _open_supplies() -> void:
-	if play_started: hud.show_systems(_is_near_supply_shop())
+	if not play_started: return
+	if reward_ads and reward_ads.available and district_systems.settle_supply_day(): _save(false)
+	hud.show_shop(_is_near_supply_shop(),player.health < player.maximum_health)
 
-func _purchase_supply(id: String) -> void:
-	if not _is_near_supply_shop():
-		_notice("到美晴車店補給台附近，先下車再購買")
-		hud.show_systems(false)
-		return
-	var result: Dictionary = district_systems.purchase(id,player.health)
-	if result.get("ok",false):
-		var effects: Dictionary = result["effects"]
-		if effects.has("health_after"): player.heal(float(effects["health_after"])-player.health)
-		_refresh_system_stats()
-	hud.show_systems(true)
+## 廣告看完的憑條：補給金和次數一起寫進存檔，讀回確認後才刪掉憑條。
+## 還在標題畫面時先留著，進入遊戲後補上。
+func _claim_supply(receipt: String) -> void:
+	if not startup_complete or not play_started: return
+	if district_systems.supply_receipt() != receipt:
+		if not district_systems.grant_supply(receipt):
+			reward_ads.settle(receipt)
+			return
+		_play_sfx("objective")
+		reward_ads.message = ""
+		hud.show_toast("補給金 +%d" % district_systems.SUPPLY_CREDITS)
+		hud.refresh_ads()
+	_save(false)
+	var saved: Variant = SaveScript.load_state(_save_slot()).get("district_systems")
+	if saved is Dictionary and saved.get("supply") is Dictionary and saved["supply"].get("last") == receipt:
+		reward_ads.settle(receipt)
+
+## 廣告有自己的聲音，播放時遊戲先靜音，結束後回到玩家原本的設定。
+func _ads_changed() -> void:
+	var playing: bool = reward_ads.state == reward_ads.SHOWING
+	if playing == _ad_muted: return
+	_ad_muted = playing
+	var muted: bool = bool(device_profiles.get_settings().get("muted",false)) if device_profiles else street_state.muted
+	AudioServer.set_bus_mute(0,playing or muted)
+
+func _save_slot() -> int:
+	return 98 if is_test_mode else 1
 
 func _refresh_system_stats() -> void:
 	if not district_systems or not player or not bicycle: return
 	var stats: Dictionary = district_systems.get_stats()
-	player.maximum_stamina = float(stats["max_stamina"])
+	player.maximum_stamina = minf(120.0,float(stats["max_stamina"]) + (8.0 if crew.tuned else 0.0))
 	player.stamina = minf(player.stamina,player.maximum_stamina)
 	player.tool_damage_multiplier = float(stats["tool_damage_multiplier"])
 	bicycle.acceleration_multiplier = float(stats["bike_accel_multiplier"])
@@ -1182,7 +1525,7 @@ func _optional_rewarded(reward: Dictionary) -> void:
 	if not freeze_events and reward.get("first_completion",false):
 		var task_id: String = str(reward.get("task_id",""))
 		district_systems.record_action("side_completed",task_id,"optional:"+task_id)
-	_notice("街坊委託成果已記錄")
+	_notice("街坊委託記下來了")
 
 func _set_waypoint(point: Vector2) -> void:
 	if not play_started or not point.is_finite(): return
@@ -1192,7 +1535,7 @@ func _set_waypoint(point: Vector2) -> void:
 	var desired := Vector3(point.x,0.12,point.y)
 	var safe_position: Vector3 = content_world._safe_location(desired) if absf(point.x)<150 and absf(point.y)<150 else _safe_expansion_point(desired)
 	if street_state.set_waypoint(Vector2(safe_position.x,safe_position.z)):
-		_notice("已標示目的地；青色方向線提供導引")
+		_notice("標好了，跟著箭頭走")
 
 func _safe_expansion_point(point: Vector3) -> Vector3:
 	for offset: Vector3 in [Vector3.ZERO,Vector3(6,0,0),Vector3(-6,0,0),Vector3(0,0,6),Vector3(0,0,-6),Vector3(12,0,0),Vector3(-12,0,0),Vector3(0,0,12),Vector3(0,0,-12),Vector3(24,0,0),Vector3(-24,0,0)]:
@@ -1212,10 +1555,12 @@ func _safe_saved_position(point: Vector3) -> Vector3:
 		query.transform = Transform3D(Basis.IDENTITY,candidate+Vector3.UP*0.98)
 		query.collision_mask = 3
 		query.exclude = [player.get_rid()]
+		if preload("res://scripts/world/opening_street.gd").overlaps_market(self,candidate): continue
 		if get_world_3d().direct_space_state.intersect_shape(query,4).is_empty(): return candidate
 	return Vector3(-56,0.2,52)
 
 func _setting_changed(key: String, value: String) -> void:
+	if not play_started and key in ["quality","difficulty","cycle","weather"]: _title_settings[key] = value
 	match key:
 		"quality":
 			if value in StreetScript.QUALITIES: street_state.quality = value
@@ -1233,6 +1578,8 @@ func _setting_changed(key: String, value: String) -> void:
 			if value in ["off","on"]: street_state.cycle_enabled = value=="on"
 		"hour":
 			if value in ["10.0","17.5","21.0"]: street_state.hour = float(value)
+		"weather":
+			if value in StreetScript.WEATHERS: street_state.weather = value
 	_apply_preferences()
 
 func _apply_preferences(apply_device_scene: bool = true) -> void:
@@ -1242,18 +1589,22 @@ func _apply_preferences(apply_device_scene: bool = true) -> void:
 	for guard: CharacterBody3D in guards.values():
 		guard.detection_range = 11.0 if street_state.difficulty=="relaxed" else 14.0
 		guard.chase_speed = 2.5 if street_state.difficulty=="relaxed" else 3.2
-	district_sun.shadow_enabled = street_state.quality=="quality" and not ("--low" in OS.get_cmdline_user_args())
+	_entry_alert()
 	_apply_urban_material_quality()
 	AudioServer.set_bus_mute(0,street_state.muted)
 	if device_profiles:
 		var settings: Dictionary = device_profiles.get_settings()
 		player.mouse_sensitivity = .003*float(settings.get("sensitivity",1))
 		AudioServer.set_bus_mute(0,bool(settings.get("muted",false)))
+		_match_device_choices(settings)
 		if apply_device_scene: device_profiles.apply_scene(self,player)
-		district_sun.shadow_enabled = street_state.quality=="quality" and bool(settings.get("shadows",false))
+	_set_sun_budget()
 	_update_daylight(1.0)
+	if night: night.refresh(true)
 
 func _apply_urban_material_quality() -> void:
+	PropsScript.set_quality(street_state.quality)
+	if night: night.set_quality(street_state.quality)
 	if not urban_detail: return
 	for material: StandardMaterial3D in urban_detail._materials.values():
 		material.normal_enabled = street_state.quality!="performance" and material.normal_texture!=null
@@ -1270,26 +1621,60 @@ func _update_daylight(delta: float) -> void:
 	if expansion_complete: taiwan_expansion.set_hour(street_state.hour)
 	# A paused clock or fixed-hour setting should not resend identical sky and
 	# lighting resources. The normal day/night cycle still updates at 5 Hz.
-	if is_equal_approx(_last_lit_hour,street_state.hour) and _last_lit_quality == street_state.quality: return
+	var rain: float = street_state.rain()
+	if is_equal_approx(_lit_rain,rain) and is_equal_approx(_last_lit_hour,street_state.hour) and _last_lit_quality == street_state.quality and is_equal_approx(_lit_interior,chapter_field.interior): return
+	_lit_rain = rain
+	_lit_interior = chapter_field.interior
 	_last_lit_hour = street_state.hour
 	_last_lit_quality = street_state.quality
-	var dusk: float = 1.0-clampf(absf(street_state.hour-17.5)/3.8,0,1)
+	var dusk: float = (1.0-smoothstep(0.25,2.5,absf(street_state.hour-17.5)))*(1.0-0.64*rain)
+	var blue: float = 1.0-smoothstep(0.0,0.39,daylight)
+	var indoors: float = 1.0-_lit_interior
 	var env: Environment = district_environment.environment
-	# Civil clock time maps to a sun still above the horizon at dusk.
-	district_sun.rotation_degrees = Vector3(-maxf(8.0,sin((street_state.hour-6.0)*PI/12.0)*65.0),-55,0)
+	# 早上從車店右側斜入，傍晚移到左側。壓低晴天的漫射底色，讓騎樓進深可見。
+	var clear_day := smoothstep(0.12, 0.65, daylight) * (1.0 - rain * 0.86) * indoors
+	var bearing := lerpf(103.0, -76.0, clampf((street_state.hour - 6.0) / 12.0, 0.0, 1.0))
+	district_sun.rotation_degrees = Vector3(-maxf(9.0, daylight * 52.0), bearing, 0)
 	if daylight<=0.01: district_sun.rotation_degrees = Vector3(-45,35,0)
-	district_sun.light_energy = lerpf(0.13,1.0,daylight)
-	district_sun.light_color = Color(0.75,0.82,1.0).lerp(Color(1.0,0.96,0.87),daylight).lerp(Color(1.0,0.61,0.35),dusk*0.6)
-	env.ambient_light_energy = lerpf(0.30,0.62,daylight) + dusk*0.16
-	env.ambient_light_color = Color("667792").lerp(Color("d8d2c4"),daylight).lerp(Color("e0b48c"),dusk*0.3)
-	env.fog_light_color = Color("2e394e").lerp(Color("bcc9cc"),daylight).lerp(Color("d49d72"),dusk*0.3)
-	env.fog_density = 0.0030 if street_state.quality=="performance" else 0.0036
+	district_sun.shadow_opacity = (0.40 + 0.45 * smoothstep(0.08, 0.50, daylight)) * (1.0 - 0.60 * rain)
+	district_sun.light_energy = lerpf(0.22,0.97,daylight)+dusk*0.35*(1.0-daylight)
+	district_sun.light_specular = 0.78 - clear_day * 0.32
+	district_sun.light_color = Color(0.75,0.82,1.0).lerp(Color(1.0,0.94,0.85),daylight).lerp(Color(1.0,0.61,0.35),dusk*0.6)
+	env.ambient_light_energy = lerpf(0.52,0.62,daylight) + dusk*0.20 - clear_day*0.14
+	env.ambient_light_color = Color("7f93bd").lerp(Color("c0d7ed"),daylight).lerp(Color("e0b48c"),dusk*0.3)
+	env.fog_light_color = Color("2e394e").lerp(Color("93aabd"),daylight).lerp(Color("d49d72"),dusk*0.3)
+	# 陣雨會遮住陽光，室外保留天光與有色反射。固定時刻切換天氣也要即時重算。
+	district_sun.light_energy *= 1.0-0.48*rain
+	district_sun.light_color = district_sun.light_color.lerp(Color("98bce1"),rain*0.54)
+	env.ambient_light_color = env.ambient_light_color.lerp(Color("89aac6"),rain*0.54)
+	env.ambient_light_energy += 0.09*rain
+	env.fog_light_color = env.fog_light_color.lerp(Color("8aafbd"),rain*0.42).lerp(Color("253d5b"),blue*0.68)
+	env.fog_density = (0.0027 + 0.0018*dusk + 0.005*rain - clear_day*0.0008) * (1.0-0.9*_lit_interior)
+	env.fog_light_energy = 1.0 - clear_day*0.26
+	env.adjustment_contrast = 1.0 + dusk*0.025 - clear_day*0.008
+	env.adjustment_saturation = 1.0 + dusk*0.045 - rain*0.07
+	env.tonemap_exposure = 1.0 + blue*0.10 + rain*0.05 - clear_day*0.07
+	_shop_key.light_color = Color("ffdaac").lerp(Color("ffefe2"), clear_day)
+	_shop_key.light_energy = (0.90 + 0.28*maxf(dusk,blue) + 0.18*rain)*indoors
+	_edge_light.visible = street_state.quality != "performance" and not _startup_progress._software_renderer
+	_edge_light.rotation_degrees = Vector3(-23,district_sun.rotation_degrees.y+155,0)
+	_edge_light.light_color = Color("deedff").lerp(Color("8bbdf1"),maxf(dusk,blue))
+	_edge_light.light_energy = indoors*(0.15+0.15*dusk+0.07*blue+0.16*clear_day)
+	if not env.sky:
+		var clear := Color("78b8de").lerp(Color("f2a461"),dusk).lerp(Color("243b60"),blue)
+		env.fog_light_color = clear.lerp(Color("91a8b4").lerp(Color("22374d"),blue),rain*0.72)
+
 	if env.sky:
 		var sky_material := env.sky.sky_material as PanoramaSkyMaterial
-		sky_material.energy_multiplier = lerpf(0.20,2.1,daylight)
+		if sky_material: sky_material.energy_multiplier = lerpf(0.20,2.1,daylight)
 	else:
 		env.background_color = env.fog_light_color
 	env.fog_sky_affect = 0.0
+	# 檔案層有天花板：進去後太陽退掉，靠烘焙的燈光與環境光。
+	if _lit_interior > 0.0:
+		district_sun.light_energy *= 1.0-0.88*_lit_interior
+		env.ambient_light_energy = lerpf(env.ambient_light_energy,0.52,_lit_interior)
+		env.ambient_light_color = env.ambient_light_color.lerp(Color("cfdde2"),_lit_interior)
 
 func _start_optional(id: String) -> void:
 	if not play_started:
@@ -1299,7 +1684,7 @@ func _start_optional(id: String) -> void:
 		content_world.prepare_task(id)
 		_resume()
 	else:
-		hud.show_optional_phone()
+		hud.show_book("ask")
 
 func _setup_web_bridge() -> void:
 	if not OS.has_feature("web"):
@@ -1317,7 +1702,7 @@ func _web_command(arguments: Array) -> void:
 		"pause":
 			if play_started: hud.show_pause()
 		"phone":
-			if play_started: hud.show_optional_phone()
+			if play_started: hud.show_book("ask")
 		"revisits":
 			if play_started: hud.show_revisits()
 		"case":
@@ -1381,16 +1766,15 @@ func _emit_web_state() -> void:
 	state.frame_fps = int(Performance.get_monitor(Performance.TIME_FPS))
 	state.life_title = taiwan_life.get_active_title() if taiwan_life else ""
 	state.life_objective = taiwan_life.get_active_text() if taiwan_life else ""
-	state.life_cash = taiwan_life.cash if taiwan_life else 0
 	state.cargo_count = taiwan_life.cargo.size() if taiwan_life else 0
 	state.culture_activity = taiwan_activities.active_id if taiwan_activities else ""
 	state.culture_badges = taiwan_activities.badges.size() if taiwan_activities else 0
 	state.stamina = player.stamina
 	state.max_stamina = player.maximum_stamina
-	state.credits = district_systems.credits
+	state.credits = purse.balance()
 	state.rank = str(district_systems.get_status()["rank_name"])
 	state.time = street_state.time_text()
-	state.navigation = "自訂目的地" if street_state.has_waypoint else "任務導引"
+	state.navigation = "自己標的地點" if street_state.has_waypoint else "任務導引"
 	state.main_title = hud._player_mission_title()
 	state.revisit = revisits.active_text() if revisits else ""
 	state.notebook_pages = revisits.records.size() if revisits else 0
@@ -1437,7 +1821,7 @@ func _emit_web_state() -> void:
 			else: activities += 1
 	state.completed_sides = sides
 	state.completed_activities = activities
-	state.coins = int(missions.parts_vouchers) + int(optional.wallet)
+	state.coins = purse.balance()
 	state.touch = touch_controls.enabled
 	state.player_x = player.global_position.x
 	state.player_z = player.global_position.z
@@ -1452,7 +1836,9 @@ func _update_interaction() -> void:
 	nearest_vehicle = null
 	var best: float = 3.0
 	for object: Node3D in objects.values():
-		if object.collected:
+		if object.collected or (object == objects.get("fake_sign") and not object._sign_lit):
+			continue
+		if object.event_name == "street_hit" and (object.broken or player.equipped_weapon.is_empty()):
 			continue
 		if String(object.object_id).begins_with("SIDE_") or String(object.object_id).begins_with("ACT_"):
 			if object.object_id not in optional.get_active_target_keys(): continue
@@ -1467,9 +1853,22 @@ func _update_interaction() -> void:
 		if distance < best and _line_visible(person):
 			best = distance
 			nearest = person
+	for spot: Node3D in chapter_field.interactables():
+		var distance: float = player.global_position.distance_to(spot.global_position)
+		if distance < minf(best,spot.reach) and _line_visible(spot):
+			best = distance
+			nearest = spot
+	# 兩台停在一起時選近的那台；以前一律選到自行車。
+	var vehicle_distance := 4.0
 	for vehicle: CharacterBody3D in [car, bicycle]:
-		if player.global_position.distance_to(vehicle.global_position) < 4.0:
+		var gap: float = player.global_position.distance_to(vehicle.global_position)
+		if gap < vehicle_distance:
+			vehicle_distance = gap
 			nearest_vehicle = vehicle
+	if _near_glow == null: _near_glow = GlowScript.new(Color(0.95,0.80,0.52))
+	var lit: Node3D = _subject_at(nearest.global_position) if nearest else null
+	if lit == objective_beacon.subject: lit = null # 已經亮著，不重複打光
+	_near_glow.show_on(lit)
 	# A legible nearby caption replaces distant overlapping yellow text.
 	for object: Node3D in objects.values():
 		object.text_label.visible = object == nearest and not object.collected and object.object_id != "mei" and investigations.pending() < 0
@@ -1477,6 +1876,12 @@ func _update_interaction() -> void:
 		for child: Node in person.get_children():
 			# The fixed interaction caption already carries the person's identity.
 			if child is Label3D: child.visible = not investigations.active.is_empty() and person == contact_people[0] and person.global_position.distance_to(player.global_position) < 8
+
+static func touch_prompt(verb: String, caption: String) -> String:
+	if verb == "攻擊": return "點攻擊｜"+caption
+	if verb.is_empty() or verb == "互動": return "點互動｜"+caption
+	if caption.ends_with("｜"+verb): caption = caption.trim_suffix("｜"+verb)
+	return "點"+verb+"｜"+caption
 
 func _caption(node: Node3D) -> String:
 	if node.get("caption") != null:
@@ -1534,20 +1939,53 @@ func _interact() -> void:
 				person.following = true
 				person.label.text = "受困者｜正在跟隨"
 
+func _entry_alert() -> void:
+	if not missions or not street_state or not objects.has("service_gate"): return
+	var quiet: bool = missions.used_side_gate() and missions.mission_index == 1
+	var gate: Node = objects["service_gate"]
+	gate.set_collected(missions.used_side_gate())
+	for guard: CharacterBody3D in guards.values():
+		if quiet:
+			guard.stand_down()
+			guard.detection_range = 1.8
+		elif missions.mission_index == 1 and missions.current_objective == 0:
+			# 從騎樓走到維修門，保全守正面，留一條能走的側路。
+			guard.detection_range = 5.5 if street_state.difficulty == "relaxed" else 7.0
+		else:
+			guard.detection_range = 11.0 if street_state.difficulty == "relaxed" else 14.0
+
+func _sync_sign() -> void:
+	if not objects.has("fake_sign"): return
+	var switched_off: bool = missions.mission_index > 1 or (missions.mission_index == 1 and missions.current_objective >= 2)
+	objects["fake_sign"].switch_power(not switched_off)
+
+
 func _use_object(id: String) -> void:
 	if taiwan_world and taiwan_world.station_ids.has(id):
 		hud.show_life_station(str(taiwan_world.station_ids[id]))
+		return
+	if id in ["crew_lane","crew_roof"]:
+		hud.show_crew("lane" if id == "crew_lane" else "roof")
+		return
+	if id in ["crew_up","crew_down"]:
+		crew_stairs(id == "crew_up")
 		return
 	if id=="supply_shop":
 		_open_supplies()
 		return
 	var object: StaticBody3D = objects[id]
+	if id=="mei" and play_started and fraud_case.stage in [2,3] and player.mounted_vehicle==null and player.global_position.distance_to(object.global_position)<3.:
+		hud.show_fraud_case()
+		return
 	if content_world.use_object(id):
 		return
-	if object.event_name in ["practice_hit", "destroy_target", "sandbox"]:
-		_notice("點右下「攻擊」敲擊這個物件" if touch_controls.enabled else "使用左鍵攻擊這個物件")
+	if object.event_name in HITTABLE:
+		_notice("點右下「攻擊」敲下去" if touch_controls.enabled else "按滑鼠左鍵敲下去")
 		return
 	if id == "branch_console":
+		if missions.mission_index != 4 or missions.chapter_complete:
+			_notice("先照左上角的任務走，現在還不用動總開關。")
+			return
 		hud.show_phone()
 		return
 	if object.event_name == "pickup_weapon":
@@ -1555,19 +1993,29 @@ func _use_object(id: String) -> void:
 		if player.grant_weapon(weapon):
 			player.equip_weapon(weapon)
 			object.set_collected(true)
-			_notice("取得器具｜點「換工具」切換" if touch_controls.enabled else "取得器具｜Q 切換")
+			_notice("拿到了｜點「換工具」切換" if touch_controls.enabled else "拿到了｜按 Q 切換")
 		return
 	if id == "wrench":
 		if _event("pickup_wrench", id):
 			player.grant_weapon("wrench")
 			player.equip_weapon("wrench")
 			object.set_collected(true)
+		else: _notice("先把手上的任務目標做完")
 		return
 	if _event(object.event_name, id):
+		if id == "service_gate":
+			_entry_alert()
+			_save(false)
+			_notice("門開了。貼著牆走，別靠近保全。")
+		elif id == "phone": _open_phone_story()
+		elif id == "fake_sign":
+			object.switch_power(false)
+			_play_sfx("objective")
+			_notice("拔掉插頭了。櫃子裡還有一份留言。")
 		if id in ["pass", "record_1", "record_2", "summary", "shift_note"]:
 			object.set_collected(true)
 	else:
-		_notice("先完成目前的任務目標")
+		_notice("先把手上的任務目標做完")
 	# A receipt is available only after preserving the message and meeting Mei
 	# on foot at the actual desk. The original mission event remains unchanged.
 	if id == "mei" and play_started and fraud_case.stage == 1 and player.mounted_vehicle == null and player.global_position.distance_to(object.global_position) < 3.0:
@@ -1577,7 +2025,7 @@ func _start_revisit(index: int) -> void:
 	if not play_started or not revisits.start(index): return
 	street_state.has_waypoint = false
 	_resume()
-	_notice("回訪已接下｜跟隨光柱，靠近後互動")
+	_notice("接下回訪了，跟著箭頭走")
 
 func _hit_object(id: String) -> void:
 	# Impact audio/FX come from HitFeedback via SevenPlayer.hit_landed.
@@ -1603,6 +2051,13 @@ func _can_damage_object(id: String) -> bool:
 	return true
 
 func _destroyed_object(id: String) -> void:
+	if objects.has(id) and objects[id].falls and not freeze_events and not get_tree().paused:
+		var prop: StaticBody3D = objects[id]
+		for guard: Node3D in get_tree().get_nodes_in_group("guards"):
+			if guard.global_position.distance_to(prop.global_position) > 3.6 or guard.get("health") == null or guard.health <= 0: continue
+			if not guard.has_method("stumble_from_prop") or not guard._has_line_of_sight(prop): continue
+			guard.stumble_from_prop(prop.global_position)
+			hud.show_toast("趁他沒站穩，快走！", Color("ffdf89"))
 	if not freeze_events and not get_tree().paused and objects.has(id) and objects[id].broken:
 		district_systems.record_action("destroy",id,"destroy:"+id)
 	heat = minf(5, heat + 1)
@@ -1610,22 +2065,25 @@ func _destroyed_object(id: String) -> void:
 		content_world.accept("disable_sign", id)
 		return
 	if id == "fake_sign":
+		objects[id].switch_power(false)
 		_event("disable_sign", id)
 	elif id.begins_with("equipment"):
 		_event("destroy_target", id)
 	elif id.begins_with("record"):
 		_event("evidence_destroyed", id)
 	else:
-		_notice("物件已損壞")
+		_notice("敲壞了")
 
 func _mount() -> void:
 	var mounted: Variant = player.get("mounted_vehicle")
 	if mounted != null:
-		mounted.exit()
+		if mounted.exit() and mounted == car: _play_sfx("door_close")
 		return
 	if not nearest_vehicle:
 		return
 	if nearest_vehicle.enter(player):
+		_play_sfx("bell" if nearest_vehicle == bicycle else "door_open")
+		if nearest_vehicle == car: get_tree().create_timer(0.7,false).timeout.connect(_play_sfx.bind("car_start"))
 		if nearest_vehicle == bicycle:
 			_event("mount_bicycle", "bicycle")
 		elif missions.mission_index >= 2:
@@ -1649,25 +2107,63 @@ func _on_mission_updated() -> void:
 		return
 	_mission_feedback()
 	if missions.mission_index != mission_state:
+		_entry_alert()
 		mission_state = missions.mission_index
 		checkpoint_state = _snapshot(false)
 	if missions.mission_index == 2 and missions.get_target_key() == "car" and player.global_position.distance_to(car.global_position) < 4:
 		_event("unlock_car", "car")
 
+## 任務完成的訊號比檢查點更新早。等這一格跑完再存，存檔裡的檢查點才是新的這一段；
+## 以前存到的是上一段開頭，讀檔後重試，上一段已經拿走、敲壞的東西又會全部冒出來。
 func _on_mission_completed(_id: String) -> void:
-	_notice("任務完成｜進度已保存")
+	_notice("任務完成")
+	_save_mission.call_deferred()
+
+func _save_mission() -> void:
+	if not is_inside_tree(): return
 	_save(false)
+	_notice("任務完成｜進度存好了" if save_error == OK else "任務完成｜"+SaveScript.last_message)
 
 func _on_chapter_complete(branch: String) -> void:
 	hud.set_chain_progress(5)
 	_play_sfx("mission")
+	chapter_two.begin(missions)
 	hud.show_chapter_complete(branch, _record_run(branch))
+
+## 第一章結束頁或讀檔後都從這裡進第二章。
+func _enter_chapter_two() -> void:
+	if not chapter_two.active: chapter_two.begin(missions)
+	if not expansion_complete:
+		_resume()
+		_notice("外圍街區還在載入，好了就能出發")
+		return
+	hud.hide_menus()
+	chapter_field.sync()
+	chapter_panel.card(func() -> void: hud.set_chain_progress(5); chapter_field.announce())
+
+func _on_chapter_mission(index: int) -> void:
+	hud.set_chain_progress(6+index)
+	hud.show_toast("任務完成｜補給金 +%d" % int(ChapterTwoScript.definition()["missions"][index]["vouchers"]), Color("ffd36b"))
+	_play_sfx("mission")
+	_save.call_deferred(false)
+
+func chapter_two_finished() -> void:
+	chapter_field.stop()
+	hud._refresh_mission()
+	_notice("第二章完成｜街坊案件和街區活動可以繼續")
 	_save(false)
+
+## 新地點蓋好後，補上地圖區塊、障礙與裝置的可見距離設定。
+func chapter_map_ready(sites: Node3D) -> void:
+	hud._world_regions.append_array(sites.regions())
+	hud._world_blocks.append_array(sites.bounds)
+	if night: night.adopt(sites)
+	if street_route: street_route.build(hud._world_blocks,WORLD_RADIUS)
+	if not _device_settings.is_empty(): device_profiles.apply_scene(self,player)
 
 func _on_health(current: float, _maximum: float) -> void:
 	if current <= 0 and play_started:
-		_notice("受傷倒下，回到本段檢查點")
-		_retry()
+		_after_defeat.call_deferred()
 
 func _on_attack(_weapon: String) -> void:
 	heat_clock = 0
@@ -1675,7 +2171,7 @@ func _on_attack(_weapon: String) -> void:
 
 func _notice(text: String) -> void:
 	info_text = text
-	info_time = 4.0
+	info_time = clampf(1.6 + text.length() * 0.1, 4.0, 9.0) # 兩個人的對話要讀得完。
 
 func _snapshot(include_checkpoint: bool = true) -> Dictionary:
 	var world_objects: Dictionary = {}
@@ -1700,7 +2196,13 @@ func _snapshot(include_checkpoint: bool = true) -> Dictionary:
 	result["player"]["camera_yaw"] = player.get_view_yaw()
 	result["taiwan_life"] = taiwan_life.to_dict()
 	result["taiwan_activities"] = taiwan_activities.to_dict()
-	if fraud_case: result["fraud_case"] = fraud_case.to_dict()
+	if fraud_case:
+		result["fraud_case"] = fraud_case.to_dict()
+		if include_checkpoint and not _interrupted_case.is_empty():
+			result["fraud_case"]["reading"]=_interrupted_case
+	result["chapter_two"] = chapter_two.to_dict()
+	result["purse"] = purse.to_dict()
+	result["crew"] = crew.to_dict()
 	if investigations: result["investigations"] = investigations.to_dict()
 	if include_checkpoint:
 		result["checkpoint"] = checkpoint_state.duplicate(true)
@@ -1716,30 +2218,47 @@ func _from_vec(data: Variant, fallback: Vector3) -> Vector3:
 
 func _save(show_notice: bool = true) -> void:
 	if not startup_complete: return
+	# 倒下到重試之間不寫入零生命。補發憑條仍由廣告系統重查。
+	if player.health <= 0.0:
+		save_error = ERR_BUSY
+		return
 	if not play_started:
 		return
 	if not expansion_complete and (absf(player.position.x)>=150 or absf(player.position.z)>=150):
+		save_error = ERR_BUSY
 		_outer_world_loading_notice()
 		return
-	var error: int = SaveScript.save_state(_snapshot(), 98 if is_test_mode else 1)
-	if show_notice:
-		_notice("進度已儲存" if error == OK else "儲存失敗，舊檔仍保留")
+	save_error = SaveScript.save_state(_snapshot(), _save_slot())
+	if show_notice: _tell("進度存好了" if save_error == OK else SaveScript.last_message)
+	elif save_error != OK: _notice(SaveScript.last_message)
 
-func _load(slot: int = 1) -> void:
+## 選單開著時會蓋住街上的提示框，同一句話也寫在選單上，按了才看得到反應。
+func _tell(text: String) -> void:
+	_notice(text)
+	if hud.is_menu_open(): hud.show_message(text)
+
+func _load(slot: int = 0) -> void:
 	if not startup_complete: return
+	if slot < 1: slot = _save_slot()
 	if not expansion_complete:
-		_outer_world_loading_notice()
+		# 標題畫面比外圍街區早出來。先記著，蓋好了就自動接上，不用玩家一直按。
+		if play_started: _tell("外圍街區還在載入，等一下再讀。")
+		else:
+			_load_waiting = SaveScript.has_save(slot)
+			_tell("街區還在準備，好了就接上次的進度" if _load_waiting else "還沒有存檔可以讀。")
 		return
+	_load_waiting = false
 	var data: Dictionary = SaveScript.load_state(slot)
 	if data.is_empty():
-		_notice("尚無可用存檔")
+		_tell(SaveScript.last_message)
 		return
-	if not _valid_world_save(data):
-		_notice("存檔內容不完整，保留目前進度")
-		return
-	if not _restore(data):
-		_notice("任務資料不合法，保留目前進度")
-		return
+	var words := "進度讀好了"
+	if not _valid_world_save(data) or not _restore(data):
+		data = SaveScript.load_backup(slot)
+		if data.is_empty() or not _restore(data):
+			_tell("這份存檔讀不完整，檔案和現在的進度都沒動到")
+			return
+		words = "最新那份讀不完整，先接上一份"
 	if data.get("checkpoint") is Dictionary and _valid_world_save(data["checkpoint"]):
 		checkpoint_state = data["checkpoint"].duplicate(true)
 	else:
@@ -1751,13 +2270,91 @@ func _load(slot: int = 1) -> void:
 			reset_objects["practice_1"] = {"health": 35.0, "broken": false, "collected": false}
 			reset_objects["practice_2"] = {"health": 35.0, "broken": false, "collected": false}
 	play_started = true
+	for key: String in _title_settings: _setting_changed(key,_title_settings[key])
+	_title_settings.clear()
 	_set_title_world_hidden(false)
 	_resume()
-	_notice("已讀取進度；原位置新增店面，已移到附近人行空間" if _relocated_save else "已讀取進度")
+	_notice(words+"。原本的位置有新攤位或店面，已移到安全處" if _relocated_save else words)
+	var merged: String = purse.merge_words()
+	if not merged.is_empty():
+		purse.told = true
+		_notice(merged)
+		_save(false)
+	else: purse.told = true
+	# 只恢復玩家中斷時正在看的那一頁；不重發交談、任務或獎勵事件。
+	var reading:Variant=data.get("fraud_case",{}).get("reading","")
+	if fraud_case.stage in [2,3,4] and reading is String and reading in ["case","receipt","message"]:
+		hud.show_fraud_case()
+		if reading!="case":hud.fraud_panel.inspect(reading=="receipt")
+
+# ---------------------------------------------------------------- 換手機
+func _export_code() -> String:
+	var data: Dictionary = _snapshot() if play_started else SaveScript.load_state(_save_slot())
+	if data.is_empty(): return ""
+	return TransferScript.pack(data,{"revisits":revisits.records.duplicate(true),"runs":run_records.export_records()})
+
+## 收下別支手機的進度：先在遊戲裡讀得起來，才留一份舊的、寫進存檔；中間任何一步不對就放回原本的。
+func _accept_code(box: Dictionary) -> String:
+	var data: Dictionary = box["data"]
+	if not _valid_world_save(data): return "這份進度的內容對不起來，沒有匯入。現在的進度沒動到。"
+	if not expansion_complete: return "街區還在準備，等一下再按一次。"
+	var before: Dictionary = _snapshot() if play_started else {}
+	var stored: Dictionary = SaveScript.load_state(_save_slot())
+	var problem := ""
+	if not _restore(data): problem = "這份進度讀到一半不對，已經放回原本的。"
+	else:
+		if not stored.is_empty(): SaveScript.keep_copy(stored,_save_slot())
+		if SaveScript.save_state(data,_save_slot()) != OK: problem = SaveScript.last_message
+	if not problem.is_empty():
+		if not before.is_empty(): _restore(before)
+		return problem
+	revisits.merge_records(box.get("extra",{}).get("revisits",{}))
+	run_records.merge_records(box.get("extra",{}).get("runs",{}))
+	_load()
+	return ""
+
+# ---------------------------------------------------------------- 離開 App 與返回鍵
+func _notification(what: int) -> void:
+	if not startup_complete: return
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST: _go_back()
+		NOTIFICATION_APPLICATION_PAUSED:
+			# 切到背景後系統隨時可能把 App 關掉，先存再說。
+			if play_started:
+				if hud.get_menu_mode()=="case" and fraud_case.stage in [2,3,4]:
+					var photo:Control=hud._root.get_node_or_null("EvidenceInspector")
+					_interrupted_case="case"
+					if is_instance_valid(photo) and not photo.is_queued_for_deletion() and photo.is_visible_in_tree():
+						_interrupted_case="receipt" if photo.receipt else "message"
+				_save(false)
+				_interrupted_case=""
+			_hold_play()
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if OS.has_feature("mobile"): _hold_play()
+
+## 來電、拉下通知或切走時停在暫停頁，回來不會已經被保全打倒。
+func _hold_play() -> void:
+	if play_started and is_inside_tree() and not get_tree().paused: hud.show_pause()
+
+## Android 返回鍵：有開東西就收起來，走在街上就暫停，回到標題才離開 App。
+func _go_back() -> void:
+	var inspector: Node = hud._root.get_node_or_null("EvidenceInspector")
+	if is_instance_valid(story_intro): story_intro.finish(true)
+	elif chapter_panel.is_open(): chapter_panel.cancel()
+	elif inspector: inspector.queue_free()
+	elif is_instance_valid(investigation_panel.surface): investigation_panel.close()
+	elif not hud.is_menu_open():
+		if play_started: hud.show_pause()
+	elif hud.get_menu_mode() == "title":
+		if OS.has_feature("android"): get_tree().quit()
+	else: hud._menu_back()
 
 func _valid_world_save(data: Dictionary) -> bool:
 	if data.has("investigations") and not investigations.valid(data["investigations"]): return false
 	if data.has("fraud_case") and not FraudCaseScript.valid(data["fraud_case"]): return false
+	if data.has("chapter_two") and not ChapterTwoScript.valid(data["chapter_two"]): return false
+	if data.has("crew") and not Crew.valid(data.crew): return false
+	if data.has("purse") and not PurseScript.valid(data["purse"]): return false
 	if data.get("schema_version") != 1:
 		return false
 	for key: String in ["missions", "player", "objects", "rescues", "vehicles", "route_done"]:
@@ -1862,6 +2459,7 @@ func _valid_vector_data(value: Variant) -> bool:
 	return true
 
 func _restore(data: Dictionary) -> bool:
+	_end_shop_shot()
 	if not _valid_world_save(data):
 		return false
 	freeze_events = true
@@ -1874,6 +2472,10 @@ func _restore(data: Dictionary) -> bool:
 	if investigations:
 		if data.has("investigations"): investigations.from_dict(data["investigations"])
 		else: investigations.reset()
+	# 0.40.0 以前的存檔沒有第二章欄位；第一章做完的直接接上去。
+	if data.has("chapter_two") and (missions.chapter_complete or not data["chapter_two"]["active"]): chapter_two.from_dict(data["chapter_two"])
+	else: chapter_two.reset()
+	if missions.chapter_complete and not chapter_two.active: chapter_two.begin(missions)
 	mission_state = missions.mission_index
 	car.force_release()
 	bicycle.force_release()
@@ -1881,12 +2483,14 @@ func _restore(data: Dictionary) -> bool:
 	player.position = _from_vec(p_data.get("position"), Vector3(-56, 0.2, 52))
 	_relocated_save = false
 	var shop_bounds := AABB(Vector3(-62,0,61),Vector3(16,8,8)).grow(0.5)
-	if p_data.get("vehicle","")=="" and shop_bounds.has_point(player.position+Vector3.UP):
+	var street := preload("res://scripts/world/opening_street.gd")
+	if p_data.get("vehicle","")=="" and (shop_bounds.has_point(player.position+Vector3.UP) or street.overlaps_market(self, player.position)):
 		player.position = _safe_saved_position(player.position)
 		_relocated_save = true
 	player.velocity = Vector3.ZERO
 	player.reset_view(float(p_data.get("camera_yaw",PI+atan2(4.0,5.0))))
-	player.set("health", float(p_data.get("health", 100)))
+	var loaded_health := float(p_data.get("health", 100))
+	player.set("health", loaded_health if loaded_health > 0 else player.maximum_health)
 	var inventory_data: Dictionary = p_data.get("inventory", {})
 	player.clear_inventory()
 	for category: String in inventory_data:
@@ -1903,8 +2507,12 @@ func _restore(data: Dictionary) -> bool:
 		var person: CharacterBody3D = people[id]
 		var state: Dictionary = r_data.get(id, {})
 		person.position = _from_vec(state.get("position"), targets[id])
-		person.following = bool(state.get("following", false))
-		person.arrived = bool(state.get("arrived", false))
+		if street.overlaps_market(self, person.position): person.position = _safe_saved_position(person.position)
+		person.set_progress(bool(state.get("following", false)), bool(state.get("arrived", false)))
+	_sync_sign()
+	_entry_tip = false
+	_fight_tip = false
+	_route_side = false
 	var v_data: Dictionary = data.get("vehicles", {})
 	car.position = _from_vec(v_data.get("car"), targets["car"])
 	bicycle.position = _from_vec(v_data.get("bicycle"), targets["bicycle"])
@@ -1914,7 +2522,17 @@ func _restore(data: Dictionary) -> bool:
 	for id: String in guards:
 		if g_data.has(id):
 			guards[id].restore_state(g_data[id])
+			# A save can land between a lethal hit and the end of the knockdown.
+			# Replay only the entrance event. The mission deduplicates by guard ID.
+			if missions.mission_index == 1 and missions.current_objective == 0 and guards[id].health <= 0:
+				missions.handle_event("defeat_guard", id)
 	var vehicle_id: String = String(p_data.get("vehicle", ""))
+	for ride: CharacterBody3D in [car, bicycle]:
+		if street.overlaps_market(self, ride.position, 2.1 if ride == car else 1.0):
+			ride.reset()
+			if vehicle_id == ("car" if ride == car else "bicycle"):
+				player.position = ride.position
+				_relocated_save = true
 	if vehicle_id in ["car", "bicycle"]:
 		var restored_vehicle: CharacterBody3D = car if vehicle_id == "car" else bicycle
 		if not restored_vehicle.enter(player):
@@ -1933,6 +2551,9 @@ func _restore(data: Dictionary) -> bool:
 	else: taiwan_life.reset()
 	if data.has("taiwan_activities"): taiwan_activities.from_dict(data["taiwan_activities"])
 	else: taiwan_activities.reset()
+	crew.restore(data.get("crew",{}))
+	if data.has("purse"): purse.from_dict(data["purse"])
+	else: purse.from_old_save()
 	_refresh_system_stats()
 	player.set_stamina(float(p_data.get("stamina",player.maximum_stamina)))
 	district_systems.reset_walk_sample()
@@ -1941,14 +2562,34 @@ func _restore(data: Dictionary) -> bool:
 	# Loaded/rolled-back progress is not a fresh completion: resync R1 feedback.
 	_feedback_mission = missions.mission_index
 	_feedback_objective = missions.current_objective
-	if hud: hud.set_chain_progress(5 if missions.chapter_complete else missions.mission_index)
+	if hud: hud.set_chain_progress(5+chapter_two.mission if missions.chapter_complete else missions.mission_index)
+	chapter_panel.dismiss()
+	if chapter_two.running(): chapter_field.resumed()
+	else: chapter_field.stop()
 	return true
 
-func _retry() -> void:
+func _retry(after_defeat: bool = false) -> void:
 	if not startup_complete: return
 	_resume()
+	if chapter_two.running():
+		player.restore_health()
+		chapter_field.retry()
+		return
+	if missions.chapter_complete:
+		# 兩章都做完就沒有「這一段開頭」可以退。以前會整份倒回第二章剛開始。
+		car.force_release()
+		bicycle.force_release()
+		player.restore_health()
+		player.position = Vector3(-56, 0.2, 52)
+		player.velocity = Vector3.ZERO
+		district_systems.reset_walk_sample()
+		_notice("先回車店喘口氣，進度都在")
+		return
+	var keep_case: Dictionary = fraud_case.to_dict()
+	var keep_investigations: Dictionary = investigations.to_dict()
 	var keep_optional: Dictionary = optional.to_dict()
 	var keep_systems: Dictionary = district_systems.to_dict()
+	var keep_purse: Dictionary = purse.to_dict()
 	var keep_street: Dictionary = street_state.to_dict()
 	var keep_life: Dictionary = taiwan_life.to_dict()
 	var keep_activities: Dictionary = taiwan_activities.to_dict()
@@ -1956,12 +2597,21 @@ func _retry() -> void:
 	for id: String in objects:
 		if id.begins_with("SIDE_") or id.begins_with("ACT_"):
 			keep_optional_objects[id] = objects[id].state()
-	missions.restart_current()
-	if not checkpoint_state.is_empty():
+	var keep_gate: bool = after_defeat and missions.mission_index == 1 and missions.used_side_gate()
+	var elapsed := seconds_played
+	if not keep_gate: missions.restart_current()
+	if not checkpoint_state.is_empty() and not keep_gate:
 		var rollback := checkpoint_state.duplicate(true)
 		rollback["missions"] = missions.to_dict()
+		# 舊進度可能沒有任務起點，當前存檔中的招牌已倒、通行證也可能已收走。
+		if missions.mission_index == 1:
+			for id: String in ["fake_sign","pass","summary"]: rollback["objects"][id] = {}
+		rollback["fraud_case"] = keep_case
+		rollback["investigations"] = keep_investigations
 		rollback["optional"] = keep_optional
 		rollback["district_systems"] = keep_systems
+		rollback["purse"] = keep_purse
+		rollback["crew"] = crew.to_dict()
 		rollback["street_state"] = keep_street
 		rollback["taiwan_life"] = keep_life
 		rollback["taiwan_activities"] = keep_activities
@@ -1970,7 +2620,10 @@ func _retry() -> void:
 	car.force_release()
 	bicycle.force_release()
 	player.restore_health()
+	seconds_played = elapsed
+	_entry_alert()
 	var retry_position := Vector3(-56, 0.2, 52) if missions.mission_index < 3 else Vector3(21, 0.2, 25)
+	if keep_gate: retry_position = Vector3(-19.4,0.15,-13.3)
 	if missions.mission_index == 2 and missions.current_objective >= 2:
 		var previous_route: int = mini(missions.current_objective - 1, 3)
 		retry_position = targets["route_%d" % previous_route] + Vector3(1, 0.1, 0)
@@ -1978,15 +2631,24 @@ func _retry() -> void:
 	player.position = retry_position
 	player.velocity = Vector3.ZERO
 	district_systems.reset_walk_sample()
-	_notice("已回到本段檢查點")
+	_notice("側門還開著，已經拿到的證物都還在。" if keep_gate else "回到這一段的開頭了，再來一次")
 
 # ---------------------------------------------------------------- R1 fun/polish
 func _setup_fun_layer() -> void:
+	sounds = SoundsScript.new()
+	add_child(sounds)
 	hit_feedback = HitFeedbackScript.new()
 	hit_feedback.name = "HitFeedback"
 	add_child(hit_feedback)
-	hit_feedback.setup(player, hit_player)
+	hit_feedback.setup(player, sounds)
+	if player.motion and player.motion.lock: player.motion.lock.stepped.connect(_on_step)
 	player.hit_landed.connect(hit_feedback.on_hit)
+	player.opening_found.connect(func() -> void:
+		_play_sfx("swing", 1.3)
+		if player.can_counter(): hud.show_toast("閃過了，快反擊！", Color("ffdf89")))
+	player.parried.connect(func() -> void: hud.show_toast("架開了，再點一次抓摔！", Color("ffdf89")))
+	player.throw_landed.connect(func() -> void: hud.show_toast("摔倒了，趁現在！", Color("ffcf77")))
+	player.counter_landed.connect(func() -> void: hud.show_toast("反擊！", Color("ffcf77")))
 	hit_feedback.combo_changed.connect(hud.set_combo)
 	objective_beacon = BeaconScript.new()
 	add_child(objective_beacon)
@@ -1995,47 +2657,127 @@ func _setup_fun_layer() -> void:
 	music = MusicScript.new()
 	music.name = "MusicDirector"
 	add_child(music)
-	for key: String in ["swing", "objective", "mission", "chain", "ui"]:
-		var path := "res://assets/audio/%s.wav" % key
-		if not ResourceLoader.exists(path): continue
-		var sfx := AudioStreamPlayer.new()
-		sfx.name = "Sfx_" + key
-		sfx.stream = load(path)
-		sfx.volume_db = -12.0 if key == "swing" else -8.0
-		add_child(sfx)
-		_sfx[key] = sfx
+	hud.ui_sound.connect(_play_sfx)
 	hud.story_start_requested.connect(_start_story)
 
 func _play_sfx(key: String, pitch: float = 1.0) -> void:
-	var sfx: AudioStreamPlayer = _sfx.get(key)
-	if sfx == null or not MusicScript.audio_live(): return
-	sfx.pitch_scale = pitch
-	sfx.play()
+	if sounds: sounds.play(key, pitch)
 
-## Title CTA: start the campaign, then play the cold-open story over it.
+func _on_step(_foot: int) -> void:
+	var pace := Vector2(player.velocity.x,player.velocity.z).length()
+	if pace < 0.6: return
+	sounds.play("step_wet" if night and night.wet > 0.35 else "step", 1.0, clampf(pace-4.4,-3.0,3.0)*1.4)
+
+## 現在該放哪一首、環境聲多大。半秒看一次就夠。
+func _update_sound(delta: float) -> void:
+	if not sounds: return
+	var car_speed := absf(float(car.speed_mps)) if player.mounted_vehicle == car else 0.0
+	var driving: bool = player.mounted_vehicle == car
+	# 沒有行駛聲的檔案時，怠速聲自己跟著車速升高。
+	var going := smoothstep(1.0,5.0,car_speed) if sounds.has_loop("engine_run") else 0.0
+	sounds.loop("engine", 0.8*(1.0-going) if driving else 0.0, 1.0+car_speed*0.05)
+	sounds.loop("engine_run", going*(0.55+0.45*clampf(car_speed/16.0,0.0,1.0)) if driving else 0.0, 0.62+car_speed*0.045+0.022*sin(seconds_played*0.83)+0.014*sin(seconds_played*2.17))
+	# 輪胎聲自己一條，長度跟引擎不一樣，兩條疊起來不會同時回到開頭。
+	sounds.loop("road", clampf((car_speed-3.0)/14.0,0.0,1.0) if driving else 0.0, 0.8+car_speed*0.02)
+	var rolling := absf(float(bicycle.speed_mps)) if player.mounted_vehicle == bicycle else 0.0
+	sounds.loop("bike_roll", clampf(rolling/7.0,0.0,1.0), 0.8+rolling*0.05)
+	# 急煞：一格之內掉的速度夠多、而且原本開得快，輪胎才會叫。
+	if driving and _last_car_speed > 7.0 and (_last_car_speed-car_speed)/maxf(delta,0.001) > 9.0 and _skid_wait <= 0.0:
+		sounds.play("skid", 1.0, clampf(_last_car_speed-14.0,-6.0,2.0))
+		_skid_wait = 1.8
+	if rolling > 1.0 and _last_bike_speed > 3.0 and (_last_bike_speed-rolling)/maxf(delta,0.001) > 8.0 and _skid_wait <= 0.0:
+		sounds.play("bike_brake")
+		_skid_wait = 1.8
+	_last_bike_speed = rolling
+	_skid_wait -= delta
+	_last_car_speed = car_speed
+	_pass_wait -= delta
+	if _pass_wait <= 0.0:
+		_pass_wait = 0.4
+		for vehicle: Dictionary in city_life.traffic:
+			var near: float = (vehicle["model"] as Node3D).global_position.distance_to(player.global_position)
+			if near < 16.0 and float(vehicle["speed"]) > 3.0:
+				sounds.play("pass", 1.0, -near*0.5)
+				_pass_wait = 9.0
+				break
+	_music_clock -= delta
+	if _music_clock > 0.0: return
+	_music_clock = 0.5
+	var inside: float = chapter_field.interior
+	var dark: float = night.night if night else 0.0
+	sounds.loop("rain", (night.rain if night else 0.0)*(1.0-0.75*inside))
+	sounds.loop("city", (0.35+0.35*dark)*(1.0-0.7*inside))
+	if not music or Time.get_ticks_msec()*0.001 < _win_until: return
+	var angry := false
+	for guard: Node in guards.values()+chapter_field.guards:
+		if is_instance_valid(guard) and guard.visible and guard.health > 0.0 and guard.state in ["chase","attack","hit"] and guard.global_position.distance_to(player.global_position) < 22.0: angry = true
+	var sneaking: bool = chapter_two.running() and chapter_two.key() in ["gather","secure"] or inside > 0.5
+	music.play("fight" if angry else "stealth" if sneaking else "street_night" if dark > 0.45 else "street_day")
+
+func _play_win() -> void:
+	_play_sfx("mission")
+	if music and music.has_track("win"):
+		music.play("win")
+		_win_until = Time.get_ticks_msec()*0.001+6.0
+
+## 開始：直接站在車店門口。阿遠手機裡的對話，走到店裡看手機時才打開。
 func _start_story() -> void:
 	if not startup_complete: return
-	if play_started:
-		_new_game()
-		return
 	_new_game()
-	if is_test_mode or not is_inside_tree():
-		_announce_mission()
-		return
+	if not play_started or not is_inside_tree(): return
+	fraud_case.preserve_message()
+	# 標題由 _new_game 播一次。第一個提示留給手勢與車店的黃鍵。
+	info_time = 0.0
+	_shop_greeting()
+
+
+## 美晴在車店門口叫住阿遠。這段不鎖操作，推搖桿、轉頭或開選單隨時切回肩後。
+func _shop_greeting() -> void:
+	if contact_people.is_empty() or _shop_camera: return
+	var mei: Node3D = contact_people[0]
+	var forward := mei.global_basis.z.normalized()
+	var right := mei.global_basis.x.normalized()
+	_shop_camera = Camera3D.new()
+	_shop_camera.name = "ShopGreeting"
+	_shop_camera.fov = 44.0
+	add_child(_shop_camera)
+	_shop_camera.global_position = mei.global_position + forward * 1.66 + right * 0.34 + Vector3.UP * 1.57
+	_shop_camera.look_at(mei.global_position + Vector3.UP * 1.4 - right * 0.28)
+	_shop_camera.current = true
+	objective_beacon.clear_target()
+	var clips := mei.find_children("*", "AnimationPlayer", true, false)
+	if clips.is_empty(): return
+	var anim: AnimationPlayer = clips[0]
+	for clip: StringName in anim.get_animation_list():
+		if str(clip).get_slice("/", str(clip).get_slice_count("/") - 1) == "talk":
+			anim.play(clip, 0.12)
+			break
+
+
+func _end_shop_shot() -> void:
+	if not _shop_camera: return
+	player.get_camera().current = true
+	_shop_camera.queue_free()
+	_shop_camera = null
+	if contact_people.is_empty(): return
+	for anim: AnimationPlayer in contact_people[0].find_children("*", "AnimationPlayer", true, false):
+		for clip: StringName in anim.get_animation_list():
+			if str(clip).get_slice("/", str(clip).get_slice_count("/") - 1) == "idle":
+				anim.play(clip, 0.18)
+				break
+
+
+## 第一次看車店那支手機：把跟「客服」的對話從頭翻一遍。
+func _open_phone_story() -> void:
+	if is_test_mode or not is_inside_tree() or is_instance_valid(story_intro): return
 	story_intro = StoryIntroScript.new()
 	story_intro.finished.connect(_on_story_finished)
 	add_child(story_intro)
-	if OS.has_feature("mobile"): _set_title_world_hidden(true)
 	get_tree().paused = true
 
 func _on_story_finished(_skipped: bool) -> void:
 	story_intro = null
-	_set_title_world_hidden(false)
 	_resume()
-	_announce_mission()
-	if fraud_case.preserve_message():
-		hud.show_toast("客服訊息已留存｜到美晴車店核對收據")
-		_notice("反詐案卷已開啟｜沿光柱找美晴，靠近後交談")
 
 func _announce_mission() -> void:
 	if not hud or not missions or missions.chapter_complete: return
@@ -2055,26 +2797,82 @@ func _mission_feedback() -> void:
 		return
 	if index == _feedback_mission + 1:
 		var finished: Dictionary = missions.missions[_feedback_mission] if _feedback_mission >= 0 and _feedback_mission < missions.missions.size() else {}
-		hud.show_toast("✓ 任務完成｜+%d 零件券" % int(finished.get("parts_vouchers", 0)), Color("ffd36b"))
+		hud.show_toast("任務完成｜補給金 +%d" % int(finished.get("parts_vouchers", 0)), Color("ffd36b"))
 		_play_sfx("chain")
+		_play_win()
 		_announce_mission()
 	elif index == _feedback_mission and objective == _feedback_objective + 1:
-		hud.show_toast("✓ 目標完成")
+		var next := str(missions.get_current_objective().get("key", ""))
+		match next:
+			"read_message": hud.show_toast("收據留好了")
+			"borrow_wrench": hud.show_toast("找到接待站的地址了")
+			"practice": hud.show_toast("揮到一半再點一次，接著打")
+			"close_facade": hud.show_toast("拔電源，或砸倒招牌")
+			"get_pass": hud.show_toast("招牌熄了，通行證在裡面")
+			"route_1": hud.show_toast("穿過巷子，騎回車店")
+			"route_2", "route_3": hud.show_toast("還有兩個路口" if next == "route_2" else "最後一個路口")
+			"deliver_pass": hud.show_toast("美晴在店門口等你")
+			_: hud.show_toast("完成了")
 		_play_sfx("objective")
 	_feedback_mission = index
 	_feedback_objective = objective
 
-func _update_guidance(active_target: String) -> void:
-	if not objective_beacon: return
-	if targets.has(active_target) and (not missions.chapter_complete or active_target == "investigation"):
+## 從車店走向前站時，玩家沿街選路，箭頭隨之換到側門或正門，不強制開選單。
+func _approach_station(default_target: String) -> String:
+	var p := player.global_position
+	var gate: Vector3 = targets["service_gate"]
+	if not _entry_tip and p.distance_to(gate) < 32.0:
+		_entry_tip = true
+		_notice("美晴：看到右手邊那道門了嗎？我送零件都從那裡進去。")
+	if not _fight_tip:
+		for guard: CharacterBody3D in guards.values():
+			if guard.health > 0 and guard.global_position.distance_to(p) < 8.0:
+				_fight_tip = true
+				_notice("他出拳就點「架開」，再點「抓摔」。也能閃身反擊。" if touch_controls.enabled else "出拳時按 V 架開，再按 V 抓摔。也能按 C 閃身再按左鍵反擊。")
+				break
+	if p.x > gate.x - 3.5: _route_side = true
+	elif p.x < gate.x - 6.0: _route_side = false
+	return "service_gate" if _route_side else default_target
+
+
+func _update_guidance(active_target: String, delta: float = 0.0) -> void:
+	if not objective_beacon or _shop_camera: return
+	if targets.has(active_target) and (not missions.chapter_complete or active_target != missions.get_target_key()):
 		var point: Vector3 = targets[active_target]
 		if active_target == "mei" and not contact_people.is_empty(): point = contact_people[0].global_position
-		objective_beacon.set_target(point)
-		hud.set_target_distance(Vector2(player.global_position.x - point.x, player.global_position.z - point.z).length())
+		objective_beacon.set_target(point,_subject_at(point))
+		var toward := point
+		var meters := Vector2(player.global_position.x - point.x, player.global_position.z - point.z).length()
+		if street_route and not at_crew_site("roof"):
+			toward = street_route.next_point(player.global_position,point,delta)
+			meters = street_route.length
+			hud.route_points = street_route.path()
+		hud.map_facing = PI-player._visual_root.rotation.y if is_instance_valid(player._visual_root) else 0.0
+		hud.aim_guide(get_viewport().get_camera_3d(),player.global_position,toward,meters)
+		hud.set_target_distance(meters)
 	else:
 		objective_beacon.clear_target()
+		hud.route_points = PackedVector2Array()
 		hud.set_target_distance(-1.0)
 	hud.set_controls_hint_visible(seconds_played < 45.0)
+	_update_sound(delta)
+
+## 目標那裡站著誰、擺著什麼：讓那個人或那件東西自己亮起來。
+func _subject_at(point: Vector3) -> Node3D:
+	var best := 2.7
+	var found: Node3D = null
+	var rows: Array = contact_people+people.values()+guards.values()+chapter_field.actors.values()+chapter_field.evacuees.values()+chapter_field.trucks.values()+[car,bicycle]
+	if taiwan_world:
+		for actor: Dictionary in taiwan_world.actors: rows.append(actor["node"])
+	for id: String in objects:
+		if not objects[id].collected and not objects[id].put_away: rows.append(objects[id])
+	for node: Variant in rows:
+		if not is_instance_valid(node) or not node is Node3D or not node.visible: continue
+		var gap := Vector2(node.global_position.x-point.x,node.global_position.z-point.z).length()
+		if gap < best:
+			best = gap
+			found = node
+	return found
 
 func _record_run(branch: String) -> Dictionary:
 	var result: Dictionary = missions.scores.duplicate(true)
@@ -2109,181 +2907,10 @@ func _apply_character_rim(root: Node) -> void:
 			polished.rim_tint = 0.35
 			mesh_node.set_surface_override_material(surface, polished)
 
-func _capture(path: String) -> void:
-	var mode: String = "gameplay"
-	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("--capture-size="):
-			var dimensions: PackedStringArray = arg.trim_prefix("--capture-size=").split("x")
-			if dimensions.size() == 2:
-				var size_value := Vector2i(int(dimensions[0]), int(dimensions[1]))
-				get_window().size = size_value
-				get_window().content_scale_size = size_value
-		if arg.begins_with("--capture-view="):
-			mode = arg.trim_prefix("--capture-view=")
-		# Evidence captures can force a device profile so phone/tablet layouts
-		# are reproducible on a desktop GPU without a touchscreen.
-		if arg.begins_with("--capture-profile=") and device_profiles:
-			device_profiles.set_profile(arg.trim_prefix("--capture-profile="),false)
-	await get_tree().process_frame
-	_new_game()
-	if mode not in ["start", "combat", "title"]:
-		player.position = Vector3(-54, 0.2, 44)
-	if mode == "combat":
-		# Wrench in hand facing the first practice target, captured mid-swing.
-		_event("talk_mei", "mei")
-		_event("read_phone", "phone")
-		_use_object("wrench")
-		player.position = Vector3(-44, 0.2, 55.4)
-		player.reset_view(0.0)
-	if mode == "bike":
-		player.position = bicycle.position + Vector3(1.5, 0, 0)
-		bicycle.enter(player)
-	elif mode == "car":
-		player.position = car.position + Vector3(2.5, 0, 0)
-		car.enter(player)
-	elif mode == "office":
-		player.position = Vector3(37, 0.2, 35)
-	elif mode == "title":
-		hud.show_title()
-	await get_tree().create_timer(2.0).timeout
-	if "--capture-no-overlay" in OS.get_cmdline_user_args():
-		hud._overlay.visible = false
-	if "--capture-hide-hud" in OS.get_cmdline_user_args():
-		hud._hud.visible = false
-		objective_beacon.visible = false
-		objective_beacon.set_process(false)
-	if mode == "combat":
-		player.begin_attack()
-		await get_tree().create_timer(0.24).timeout
-	await RenderingServer.frame_post_draw
-	var image: Image = get_viewport().get_texture().get_image()
-	var error: Error = image.save_png(path)
-	if error != OK:
-		push_error("CAPTURE_WRITE_FAILED " + error_string(error))
-		get_tree().quit(1)
-		return
-	print("CAPTURE_SAVED ", path)
-	get_tree().quit()
-
-func _profile_scene(path: String) -> void:
-	await get_tree().process_frame
-	_new_game()
-	player.position = Vector3(0, 0.2, 22)
-	await get_tree().create_timer(2.0).timeout
-	samples.clear()
-	last_frame_time_us = 0
-	await get_tree().create_timer(12.0).timeout
-	var ordered: Array[float] = samples.duplicate()
-	ordered.sort()
-	if ordered.size() < 120:
-		push_error("PROFILE_INSUFFICIENT_FRAMES")
-		get_tree().quit(1)
-		return
-	var p95: float = ordered[mini(int(ceil(ordered.size() * 0.95)) - 1, ordered.size() - 1)]
-	var p99: float = ordered[mini(int(ceil(ordered.size() * 0.99)) - 1, ordered.size() - 1)]
-	var result: Dictionary = {"scope": "alpha_static_rendered_scene_after_two_second_warmup", "measurement": "monotonic_wall_clock_between_process_callbacks", "renderer": "gl_compatibility", "resolution": [get_viewport().size.x, get_viewport().size.y],
-		"frames": ordered.size(), "p95_ms": p95, "p99_ms": p99, "godot_static_memory_bytes": Performance.get_monitor(Performance.MEMORY_STATIC),
-		"vram_bytes": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED), "guards": 2, "rescue_people": 4,
-		"limitations": "Short alpha scene measurement; does not validate full-MVP stress, mobile, or long-term stability."}
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if not file:
-		push_error("PROFILE_WRITE_FAILED")
-		get_tree().quit(1)
-		return
-	file.store_string(JSON.stringify(result, "  "))
-	print("PROFILE_SAVED p95=", p95, " p99=", p99)
-	get_tree().quit()
-
-func _run_integration_checks() -> void:
-	await get_tree().process_frame
-	_new_game()
-	var checks: Array[String] = []
-	assert(objects.size() >= 24)
-	checks.append("world_interactables_present")
-	assert(not _event("read_phone", "phone"))
-	assert(_event("talk_mei", "mei"))
-	assert(_event("read_phone", "phone"))
-	_use_object("wrench")
-	assert(player.get("inventory") != null)
-	assert(_event("practice_hit", "practice_1"))
-	assert(not _event("practice_hit", "practice_1"))
-	assert(_event("practice_hit", "practice_2"))
-	checks.append("mission_order_and_event_deduplication")
-	assert(_event("alternate_route", "service_gate"))
-	assert(_event("disable_sign", "fake_sign"))
-	assert(_event("collect_pass", "pass"))
-	assert(_event("mount_bicycle", "bicycle"))
-	for id: String in ["route_1", "route_2", "route_3"]:
-		assert(_event("route_checkpoint", id))
-	assert(_event("return_shop", "mei_shop"))
-	assert(_event("unlock_car", "car"))
-	checks.append("bike_and_car_mission_unlocks")
-	for id: String in ["rescue_A", "rescue_B"]:
-		assert(_event("free_rescue", id))
-	for id: String in ["rescue_A", "rescue_B"]:
-		assert(_event("escort_safe", id))
-	assert(missions.scores["rescued_count"] == 2)
-	checks.append("rescue_identity_and_safe_point_counting")
-	assert(_event("select_branch", "evidence"))
-	assert(_event("collect_evidence", "record_1"))
-	assert(_event("collect_evidence", "record_2"))
-	assert(_event("disable_console", "console"))
-	assert(_event("return_shop", "mei_shop"))
-	checks.append("five_mission_evidence_branch")
-	var snapshot := _snapshot()
-	assert(SaveScript.save_state(snapshot, 97) == OK)
-	var loaded: Dictionary = SaveScript.load_state(97)
-	assert(missions.from_dict(loaded["missions"]))
-	assert(missions.chapter_complete and missions.branch == "evidence")
-	assert(missions.scores["evidence_score"] == 30)
-	assert(missions.scores["rescued_count"] == 2)
-	assert(_restore(loaded))
-	assert(player.get("inventory")["melee"].has("wrench"))
-	checks.append("atomic_save_roundtrip")
-	_resume()
-	player.position = Vector3(0, 0.2, 10)
-	var before: Vector3 = player.position
-	Input.action_press("move_forward")
-	await get_tree().create_timer(0.5).timeout
-	Input.action_release("move_forward")
-	assert(player.position.distance_to(before) > 0.5)
-	checks.append("player_actual_physics_movement")
-	player.position = bicycle.position + Vector3(2, 0, 0)
-	assert(bicycle.enter(player))
-	var bike_before: Vector3 = bicycle.position
-	Input.action_press("move_forward")
-	await get_tree().create_timer(0.8).timeout
-	Input.action_release("move_forward")
-	assert(bicycle.position.distance_to(bike_before) > 0.3)
-	Input.action_press("brake")
-	await get_tree().create_timer(0.4).timeout
-	Input.action_release("brake")
-	assert(bicycle.exit())
-	checks.append("bicycle_actual_physics_enter_move_exit")
-	player.position = car.position + Vector3(3, 0, 0)
-	assert(car.enter(player))
-	var car_before: Vector3 = car.position
-	Input.action_press("move_forward")
-	await get_tree().create_timer(0.8).timeout
-	Input.action_release("move_forward")
-	assert(car.position.distance_to(car_before) > 0.3)
-	Input.action_press("brake")
-	await get_tree().create_timer(0.4).timeout
-	Input.action_release("brake")
-	var exited_car: bool = car.exit()
-	assert(exited_car, "Car exit failed: %s, speed=%s, position=%s" % [car.last_exit_error, car.speed_mps, car.position])
-	checks.append("car_actual_physics_enter_move_exit")
-	print("INTEGRATION_PASS ", JSON.stringify(checks))
-	get_tree().quit()
-
 func _exit_tree() -> void:
 	if _title_world_hidden and is_instance_valid(_title_viewport):
 		_title_viewport.disable_3d = _title_previous_disable_3d
 	if _startup_progress != null: _startup_progress.cancel()
-	# Stop R1 audio so no playback object outlives the scene at shutdown.
-	for sfx: AudioStreamPlayer in _sfx.values():
-		if is_instance_valid(sfx): sfx.stop()
-	if is_instance_valid(hit_player): hit_player.stop()
 
 
 func _art_details() -> Dictionary:

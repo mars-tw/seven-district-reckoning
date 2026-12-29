@@ -32,7 +32,7 @@ func setup(world: Node3D, data: RefCounted) -> void:
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	replay_layer.add_child(tint)
 	replay_mark = Label.new()
-	replay_mark.text = "分支回放\n不改封存紀錄"
+	replay_mark.text = "換個選法看看\n結案紀錄不會動"
 	replay_mark.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	replay_mark.offset_left = -172; replay_mark.offset_right = -12
 	replay_mark.offset_top = 68; replay_mark.offset_bottom = 116
@@ -154,6 +154,7 @@ func setup(world: Node3D, data: RefCounted) -> void:
 		sign.rotation.y = front.rotation.y
 		sign.modulate = Color("16181d")
 		sign.outline_size = 0
+		sign.double_sided = false
 		sign.double_sided = true
 		sign.visibility_range_end = 70
 		add_child(sign)

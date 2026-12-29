@@ -10,6 +10,11 @@ static func wrap_ink(value) -> void:
 	var ink: Control = value
 	if ink.size.x < 44: return
 	var source: String = ink.get_meta("original_text",ink.get("text"))
+	# Bind the action to its original field index, but typeset the translation.
+	# Let the engine apply its native word breaks to Latin and Korean copies.
+	if not TranslationServer.get_locale().begins_with("zh_TW"):
+		if ink.get("text") != source: ink.set("text",source)
+		return
 	var available := ink.size.x-4
 	if ink is Button: available -= ink.get_theme_stylebox("normal").get_minimum_size().x
 	var pattern := RegEx.new()

@@ -8,6 +8,31 @@ const MODEL_DIR: String = "res://assets/models/"
 const MAX_CITIZENS: int = 8
 const MAX_TRAFFIC: int = 4
 const THINK_INTERVAL: float = 0.20
+const People = preload("res://scripts/world/people.gd")
+const Cars = preload("res://scripts/world/street_cars.gd")
+const Junction = preload("res://scripts/world/street_junction.gd")
+var junction := Junction.new()
+var _cars := 0
+const PASSERS := ["street_a", "street_b", "street_c", "street_d", "street_e", "street_f", "civilian_human", "tw_person_lin"]
+## 六區各保留一位街坊。舊街的送貨員在早餐攤、車店和西側街屋之間往返。
+## 另兩位到車店、市集和騎樓，沿用原有八位街坊的骨架與碰撞預算。
+const RUNNER := 0
+const CUSTOMER := 6
+const COOK := 7
+const MARKET_ROUTES := {
+	RUNNER: [Vector2(-58.8,54.10), Vector2(-64.35,53.10), Vector2(-68.1,53.10),
+		Vector2(-67.96,56.42), Vector2(-69.5,57.1), Vector2(-70.78,56.66),
+		Vector2(-70.78,52.32), Vector2(-98.8,49.0), Vector2(-107,49.0),
+		Vector2(-107,33.4), Vector2(-102,33.4), Vector2(-102,26), Vector2(-106,26),
+		Vector2(-106,19), Vector2(-99,19), Vector2(-99,54), Vector2(-78,53.7),
+		Vector2(-59.0,52.45), Vector2(-57,49.70), Vector2(-50.45,51.0), Vector2(-52.70,54.40)],
+	CUSTOMER: [Vector2(-48.95,54.08), Vector2(-42.8,56.78), Vector2(-36.2,56.3),
+		Vector2(-27.25,56.25), Vector2(-27.25,53.0), Vector2(-35.8,54.7),
+		Vector2(-44.9,55.32), Vector2(-52.15,54.08), Vector2(-56.9,54.5),
+		Vector2(-52.8,52.97)],
+	COOK: [Vector2(-43.58,60.18), Vector2(-42.08,60.18), Vector2(-41.24,60.67),
+		Vector2(-34.72,60.67), Vector2(-32.96,60.67), Vector2(-41.24,60.67)]
+}
 
 static var _scenes: Dictionary = {}
 static var _bounds_cache: Dictionary = {}
@@ -67,6 +92,9 @@ func setup(optional_player: Node3D = null) -> void:
 	_create_district_details()
 	_create_citizens()
 	_create_traffic(data.get("traffic_loop", []))
+	junction.name = "Junction"
+	add_child(junction)
+	junction.setup(self,_font)
 	_built = true
 	add_to_group("district_life")
 
@@ -106,6 +134,7 @@ func from_dict(state: Dictionary) -> bool:
 	for citizen: Dictionary in citizens:
 		citizen["flee_until"] = 0.0
 		citizen["observed_alarm"] = 0.0
+		citizen["wait_until"] = 0.0
 	return true
 
 func is_walkable(p: Vector3, radius: float = 0.45) -> bool:
@@ -117,8 +146,13 @@ func is_walkable(p: Vector3, radius: float = 0.45) -> bool:
 	return true
 
 func _scene(key: String) -> PackedScene:
+	if key == "car":
+		_cars += 1
+		return Cars.pick(_cars)
+	if People.known(key): return People.scene(key)
 	if not _scenes.has(key):
 		var aliases: Dictionary = {"civilian":"civilian_human","hero":"hero_human","office_tower_a":"urban_tower_a","office_tower_b":"urban_tower_b","office_tower_c":"urban_tower_c"}
+		aliases.merge(preload("res://scripts/world/street_props.gd").ALIAS)
 		var upgraded: String = str(aliases.get(key,key))
 		var path: String = MODEL_DIR + upgraded + ".glb"
 		if not ResourceLoader.exists(path): path = MODEL_DIR + key + ".glb"
@@ -137,7 +171,9 @@ func _place(key: String, p: Vector3, yaw: float = 0.0, scale_value: Vector3 = Ve
 	model.name = key.capitalize().replace(" ", "")
 	model.position = p
 	model.rotation.y = yaw
-	model.scale = scale_value
+	if scale_value != Vector3.ONE: model.scale = scale_value
+	model.set_meta("street_kit",key)
+	if key == "streetlight": model.add_to_group("street_lamps")
 	add_child(model)
 	_set_render_range(model, range_end)
 	_asset_counts[key] = int(_asset_counts.get(key, 0)) + 1
@@ -148,7 +184,6 @@ func _set_render_range(node: Node, range_end: float) -> void:
 		var geometry: GeometryInstance3D = node as GeometryInstance3D
 		geometry.visibility_range_end = range_end
 		geometry.visibility_range_end_margin = 12.0
-		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for child: Node in node.get_children():
 		_set_render_range(child, range_end)
 
@@ -244,16 +279,8 @@ func _create_streets() -> void:
 	for index: int in 4:
 		var p: Vector3 = corners[index] * (129.0 / 137.0)
 		_place("road_crossing", corners[index] + Vector3(0, 0.052, 0), float(index) * PI * 0.5, Vector3(0.83, 0.08, 0.83), 210.0)
-		_place("traffic_light", p, float(index) * PI * 0.5)
-		var lamp := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.16
-		sphere.height = 0.32
-		lamp.mesh = sphere
-		lamp.position = p + Vector3(0, 3.25, 0)
-		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(lamp)
-		_signals.append({"lamp": lamp, "axis": index % 2})
+		var pole := _place("traffic_light", p, float(index) * PI * 0.5)
+		_signals.append({"lamp": Junction.light(pole), "axis": index % 2})
 
 func _create_district_details() -> void:
 	for district: Dictionary in _districts:
@@ -265,8 +292,7 @@ func _create_district_details() -> void:
 	for z: float in [23.0, 46.0, 64.0]:
 		_place("bench", Vector3(-111, 0.10, z), PI * 0.5)
 		_place("planter", Vector3(-112, 0.10, z - 4))
-	_place("desk", Vector3(-112, 0.10, 18))
-	_place("display", Vector3(-112, 0.94, 18))
+	_place("r14/repair_bench", Vector3(-112.6, 0.10, 18), PI * 0.5)
 	_place("bicycle", Vector3(-112, 0.08, 56), PI * 0.5)
 	# Office courts connect to the original roads; existing towers stay in place.
 	_surface(Vector3(108, 0.06, -70), Vector3(30, 0.06, 39), Color("afb6b7"))
@@ -301,7 +327,7 @@ func _create_district_details() -> void:
 		_place("bench", Vector3(x, 0.10, -87))
 		_place("planter", Vector3(x, 0.10, -99))
 	_sign("七期前站\n北側入口", Vector3(-39, 4.5, -115), Color("91a7bc"), 0, 7.0)
-	# A protected waiting strip stands apart from the existing sandbox targets.
+	# 候車區。
 	_surface(Vector3(103, 0.06, 35), Vector3(15, 0.06, 47), Color("b8aa98"))
 	for z: float in [17.0, 39.0, 58.0]:
 		_place("bench", Vector3(109, 0.10, z), -PI * 0.5)
@@ -309,7 +335,7 @@ func _create_district_details() -> void:
 	_sign("東園轉運站\n１、２號候車處", Vector3(110, 3.0, 55), Color("b99b81"), -PI * 0.5, 4.0)
 
 func _tree(p: Vector3, scale_value: float) -> void:
-	_place("tree", p, 0, Vector3.ONE * scale_value)
+	_place("tree", p, preload("res://scripts/world/street_props.gd").tree_yaw(p), Vector3.ONE * scale_value)
 	var body := StaticBody3D.new()
 	body.name = "ParkTreeTrunk"
 	body.position = p + Vector3(0, 1.0, 0)
@@ -339,6 +365,7 @@ func _sign(caption: String, p: Vector3, color: Color, yaw: float, width: float) 
 	label.no_depth_test = false
 	label.visibility_range_end = 115.0
 	label.visibility_range_end_margin = 8.0
+	label.double_sided = false
 	add_child(label)
 	var panel := MeshInstance3D.new()
 	var mesh := QuadMesh.new()
@@ -355,15 +382,17 @@ func _create_citizens() -> void:
 	for index: int in MAX_CITIZENS:
 		var district: Dictionary = _districts[index % _districts.size()]
 		var route: Array[Vector3] = []
-		for point: Array in district["walk_loop"]:
-			route.append(_v2(point) + Vector3(0, 0.10, 0))
-		var start_index: int = 2 if index >= _districts.size() else 0
+		if MARKET_ROUTES.has(index):
+			for point: Vector2 in MARKET_ROUTES[index]: route.append(Vector3(point.x, 0.10, point.y))
+		else:
+			for point: Array in district["walk_loop"]:
+				route.append(_v2(point) + Vector3(0, 0.10, 0))
 		var body := CharacterBody3D.new()
 		body.name = "Citizen_%02d" % index
 		body.collision_layer = 2
 		body.collision_mask = 1
 		body.floor_snap_length = 0.3
-		body.position = route[start_index]
+		body.position = route[0]
 		var collision := CollisionShape3D.new()
 		var shape := CapsuleShape3D.new()
 		shape.radius = 0.28
@@ -373,20 +402,17 @@ func _create_citizens() -> void:
 		body.add_child(collision)
 		add_child(body)
 		body.add_to_group("ambient_citizens")
-		var model: Node3D = _place("civilian", Vector3.ZERO, 0, Vector3.ONE, 110.0)
+		var look: String = PASSERS[index % PASSERS.size()]
+		var model: Node3D = _place(look, Vector3.ZERO, 0, Vector3.ONE, 110.0)
 		if model == null:
 			body.queue_free()
 			continue
 		model.reparent(body, false)
-		var animation: AnimationPlayer = _find_animation(model)
-		var animation_names: Dictionary = _animation_names(animation)
-		if animation != null and animation_names.has("walk"):
-			animation.get_animation(animation_names["walk"]).loop_mode = Animation.LOOP_LINEAR
-			if animation_names.has("run"):
-				animation.get_animation(animation_names["run"]).loop_mode = Animation.LOOP_LINEAR
-			animation.play(animation_names["walk"])
-			animation.advance(float(index) * 0.075)
-		citizens.append({"body": body, "model": model, "animation": animation, "clips": animation_names, "route": route, "waypoint": (start_index + 1) % route.size(), "step": 1, "observed_alarm": 0.0, "speed": 1.15 + float(index % 3) * 0.13, "direction": Vector3.ZERO, "flee_until": 0.0, "stuck_time": 0.0, "previous": body.position, "district": district["id"]})
+		People.fit_passer(model, look)
+		if MARKET_ROUTES.has(index):
+			body.add_child(preload("res://scripts/world/contact_shadow.gd").new())
+			model.rotation.y = PI if index == COOK else 1.05
+		citizens.append({"body": body, "model": model, "motion": PeopleMotion.attach(model, body), "route": route, "waypoint": 1, "step": 1, "observed_alarm": 0.0, "speed": 1.15 + float(index % 3) * 0.13, "direction": Vector3.ZERO, "flee_until": 0.0, "stuck_time": 0.0, "previous": body.position, "district": "old_street" if MARKET_ROUTES.has(index) else district["id"], "role": index, "wait_until": 0.0})
 
 func _create_traffic(points: Array) -> void:
 	var route: Array[Vector3] = []
@@ -419,6 +445,7 @@ func _physics_process(delta: float) -> void:
 	if not _built:
 		return
 	clock += delta
+	junction.step(delta,player)
 	_think_clock += delta
 	if _think_clock >= THINK_INTERVAL:
 		_think_clock = 0.0
@@ -435,7 +462,58 @@ func _on_player_attack(_weapon_id: String = "") -> void:
 		_last_attack_position = player.global_position
 		_alarm_until = clock + 4.0
 
+
+## 攤主在爐子和備料檯之間走。客人點完餐會靠到騎樓下，雨大時留在屋簷內。
+## 停留只改下一個目標與站姿，移動仍由 CharacterBody3D 和原有的骨架處理。
+func _market_stop(citizen: Dictionary, arrived: bool, street: RefCounted, alarm: bool) -> bool:
+	var role := int(citizen["role"])
+	var next := int(citizen["waypoint"])
+	var serving: bool = street.hour >= 16.5 or street.hour < 1.0
+	var shower: bool = street.rain() > 0.38
+	var shelter: bool = role == CUSTOMER and next == 3 and shower
+	citizen["speed"] = 1.07 if role == COOK else (2.05 if shower else (1.57 if role == RUNNER else 1.28))
+	if alarm or clock < float(citizen["flee_until"]):
+		citizen["wait_until"] = 0.0
+		return false
+	if not arrived: return false
+	var until := float(citizen["wait_until"])
+	if until <= 0.0:
+		var delay := 0.0
+		var yaw := PI
+		if role == RUNNER:
+			if next == 4 and street.hour >= 5.5 and street.hour < 12.0:
+				delay = 2.2
+				yaw = 0.0
+			elif next == 20:
+				delay = 1.6
+				yaw = 0.14
+		elif role == COOK:
+			if next in [0,1]: delay = (4.4 if next == 0 else 6.1) if serving else 1.1
+			if next in [3,4]: delay = 0.65 if serving else 2.4
+			yaw = PI + (0.24 if next == 1 else -0.4)
+			citizen["prep_at"] = clock + 0.35
+		elif next == 2 and not serving and not shower:
+			delay = 1.2
+			yaw = 0.58
+		elif next == 1 and serving and not shower:
+			delay = 3.8
+			yaw = 0.0
+		elif next == 3:
+			delay = 2.6
+			yaw = -PI * 0.5 if shower else PI * 0.5
+		until = clock + delay
+		citizen["face"] = yaw
+		citizen["wait_until"] = until
+	if shelter: citizen["face"] = -PI * 0.5
+	if clock < until or shelter:
+		citizen["direction"] = Vector3.ZERO
+		citizen["stuck_time"] = 0.0
+		return true
+	citizen["wait_until"] = 0.0
+	return false
+
 func _think_citizens() -> void:
+	var street := get_parent().get("street_state") as RefCounted
 	for citizen: Dictionary in citizens:
 		if not bool(citizen["body"].get_meta("device_budget_active",true)): continue
 		var body: CharacterBody3D = citizen["body"]
@@ -445,7 +523,10 @@ func _think_citizens() -> void:
 			citizen["observed_alarm"] = _alarm_until
 			citizen["flee_until"] = clock + 3.0
 		var target: Vector3 = route[int(citizen["waypoint"])]
-		if body.position.distance_to(target) < 0.65:
+		var role := int(citizen["role"])
+		var arrived := body.position.distance_to(target) < (0.33 if role == COOK else 0.54)
+		if street and MARKET_ROUTES.has(role) and _market_stop(citizen, arrived, street, new_alarm): continue
+		if arrived:
 			citizen["waypoint"] = (int(citizen["waypoint"]) + int(citizen["step"]) + route.size()) % route.size()
 			target = route[int(citizen["waypoint"])]
 		if new_alarm:
@@ -465,8 +546,7 @@ func _think_citizens() -> void:
 		var direction: Vector3 = target - body.position
 		direction.y = 0.0
 		direction = direction.normalized()
-		var fleeing: bool = clock < float(citizen["flee_until"])
-		if is_instance_valid(player):
+		if role != COOK and is_instance_valid(player):
 			var away: Vector3 = body.global_position - player.global_position
 			away.y = 0.0
 			if away.length() < 1.6 and away.length() > 0.05:
@@ -487,12 +567,6 @@ func _think_citizens() -> void:
 			citizen["waypoint"] = (int(citizen["waypoint"]) - int(citizen["step"]) + route.size()) % route.size()
 			citizen["step"] = -int(citizen["step"])
 			citizen["stuck_time"] = 0.0
-		var animation: AnimationPlayer = citizen["animation"]
-		if animation != null:
-			animation.active = not is_instance_valid(player) or body.global_position.distance_to(player.global_position) < 110.0
-			var clip: StringName = citizen["clips"].get("run" if fleeing else "walk", &"")
-			if not clip.is_empty() and animation.current_animation != clip:
-				animation.play(clip, 0.15)
 
 func _world_clearance(p: Vector3) -> bool:
 	# Integrators may add a desk or a pickup after this scenery was built.
@@ -515,7 +589,21 @@ func _move_citizen(citizen: Dictionary, delta: float) -> void:
 	body.move_and_slide()
 	if direction.length_squared() > 0.01:
 		var model: Node3D = citizen["model"]
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(direction.x, direction.z), minf(1, delta * 8))
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(direction.x, direction.z), minf(1, delta * 6))
+	elif citizen.has("face"):
+		var waiting: Node3D = citizen["model"]
+		waiting.rotation.y = lerp_angle(waiting.rotation.y, float(citizen["face"]), minf(1, delta * 5))
+	var motion: PeopleMotion = citizen["motion"]
+	if motion:
+		var real := body.get_real_velocity()
+		var calm := "idle"
+		if clock < float(citizen["wait_until"]):
+			if (int(citizen["role"]) == CUSTOMER and int(citizen["waypoint"]) in [1,2]) or int(citizen["role"]) == RUNNER:
+				calm = "talk"
+			elif int(citizen["role"]) == COOK:
+				var elapsed := clock - float(citizen.get("prep_at", clock))
+				if elapsed >= 0 and elapsed < motion.length("interact"): calm = "interact"
+		motion.move(Vector2(real.x, real.z).length(), calm)
 	if body.position.y < -5.0:
 		# A missing terrain is a safe test/host failure, rather than an actor leak.
 		var route: Array = citizen["route"]
@@ -560,8 +648,8 @@ func _move_traffic(vehicle: Dictionary, delta: float) -> void:
 
 func _update_signals() -> void:
 	for signal_value: Dictionary in _signals:
-		var lamp: MeshInstance3D = signal_value["lamp"]
-		lamp.material_override = _material(Color("75ce81") if int(signal_value["axis"]) == int(clock / 12.0) % 2 else Color("e87159"))
+		var lamp: ShaderMaterial = signal_value["lamp"]
+		lamp.set_shader_parameter("lit",2 if int(signal_value["axis"]) == int(clock / 12.0) % 2 else 0)
 
 func _find_animation(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:

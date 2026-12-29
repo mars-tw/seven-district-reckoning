@@ -3,29 +3,32 @@ extends RefCounted
 const INK := Color("16181d")
 const RED := Color("c4271c")
 const Art = preload("res://scripts/ui/art_theme.gd")
+const Desk = preload("res://scripts/ui/case_desk.gd")
 var hud: CanvasLayer
 var case: RefCounted
 var compact := false
 var tablet := false
 var _choice_row: HBoxContainer
 const Inspector = preload("res://scripts/ui/evidence_inspector.gd")
-var _paper_echo: TextureRect
+var _desk: TextureRect
+var _cover: Control
 
 class DossierBinding extends Control:
 	func _draw() -> void:
-		# Decoration lies entirely in the reserved left margin.
-		draw_line(Vector2(-28,0),Vector2(-28,size.y),Color("9a7443"),1,true)
-		for y: float in [size.y*0.22,size.y*0.76]:
-			draw_circle(Vector2(-28,y),5,Color("8a7455"))
-			draw_circle(Vector2(-28,y),3,Color("16181d"))
-		# A closed tie at the first binding hole reads as string, not a clipped slash.
-		draw_arc(Vector2(-28,size.y*0.22),9,0,TAU,24,Color("c4271c"),2,true)
+		# 保留四十點的裝訂邊，依紙長分配實際的金屬環。
+		var rings := maxi(3, roundi(size.y / 114.0))
+		for index: int in rings:
+			var y := size.y * (index + 0.5) / rings
+			draw_texture_rect(Art.ui("ring"), Rect2(-44, y - 6, 36, 12), false)
 
 func inspect(receipt: bool) -> void:
 	var old: Node = hud._root.get_node_or_null("EvidenceInspector")
-	if old: old.queue_free()
+	if old:
+		hud._root.remove_child(old)
+		old.queue_free()
 	var view := Inspector.new()
 	view.receipt = receipt
+	view.flip.connect(inspect)
 	view.tree_exited.connect(hud._focus_first_button)
 	hud._root.add_child(view)
 
@@ -49,24 +52,36 @@ func photos() -> void:
 func setup(owner_hud: CanvasLayer, data: RefCounted) -> void:
 	hud = owner_hud
 	case = data
+	hud.menu_opened.connect(_sync_desk)
+
+## 案卷和暫停共用同一個視窗。離開時把桌面、封皮和「已選說詞」條件一起收掉。
+func _sync_desk() -> void:
+	var active: bool = hud.get_menu_mode() == "case"
+	if active and not is_instance_valid(_desk):
+		_desk = Desk.lay_out(hud._dim)
+		_cover = Desk.bind_sheet(hud._modal_panel)
+	if is_instance_valid(_desk):
+		if not active and _desk.visible: hud._return_footer.get_child(1).disabled = false
+		_desk.visible = active
+		_cover.visible = active
 
 func line(text: String, accent: bool = false) -> void:
 	var label: Label = hud._label(text,13 if compact else 22 if tablet else 17,INK)
 	if accent:
 		label.add_theme_color_override("font_color", RED if text.begins_with("已封存") or text.begins_with("七期留證簿") else Color("65502c"))
-	if text.begins_with("✓"):
+	if text.begins_with("核對完成") or text.begins_with("戶名已核對"):
 		label.add_theme_color_override("font_color",RED if case.stage == 4 else Color("6f6b62"))
-	if text.begins_with("核對說詞"):
-		var selected_style := StyleBoxFlat.new()
-		selected_style.bg_color = Art.AMBER
-		selected_style.set_content_margin_all(0)
-		label.add_theme_stylebox_override("normal",selected_style)
+	if text.begins_with("七期留證簿"):
+		Desk.title(label)
+		label.add_theme_font_size_override("font_size",15 if compact else 24)
+	elif text.begins_with("核對說詞"):
+		label.add_theme_stylebox_override("normal",Desk.tape(true))
 	hud._modal_box.add_child(label)
 
 func contradiction() -> void:
 	var strip := PanelContainer.new()
 	strip.name = "EvidenceContradiction"
-	strip.add_theme_stylebox_override("panel",hud._style(Art.CHARCOAL,Art.KRAFT,1))
+	strip.add_theme_stylebox_override("panel",Art.slip(false,Vector2(12,6)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",6)
 	strip.add_child(row)
@@ -77,7 +92,8 @@ func contradiction() -> void:
 			chain.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			row.add_child(chain)
 		else:
-			var label: Label = hud._label("選取證據\n公司專戶" if i == 0 else "矛盾結論\n個人戶名",13 if compact else 16,Art.AMBER if i == 0 else Art.RED)
+			var label: Label = hud._label("選取證據\n公司專戶" if i == 0 else "矛盾結論\n個人戶名",13 if compact else 16,Desk.INK if i == 0 else Desk.VERMILION)
+			if i == 0: label.add_theme_stylebox_override("normal",Desk.tape(true))
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			row.add_child(label)
@@ -97,9 +113,9 @@ func button(text: String, action: Callable) -> Button:
 	b.add_theme_color_override("font_hover_color",INK)
 	b.add_theme_color_override("font_pressed_color",INK)
 	b.add_theme_color_override("font_focus_color",INK)
-	b.add_theme_stylebox_override("normal",Art.paper())
+	b.add_theme_stylebox_override("normal",Art.slip())
 	for state: String in ["hover","pressed","focus"]:
-		b.add_theme_stylebox_override(state,hud._style(Color("dfd4bd"),INK,2))
+		b.add_theme_stylebox_override(state,Art.slip(state == "pressed"))
 	return b
 
 func choices_row() -> void:
@@ -146,7 +162,6 @@ func proof_list() -> void:
 		if i < case.PROOFS.size()-1: list.add_child(VSeparator.new() if very_short else HSeparator.new())
 
 func show_page() -> void:
-	if is_instance_valid(_paper_echo): _paper_echo.queue_free()
 	hud._modal_box.rotation = 0.0
 	hud._open("case","","")
 	var screen: Vector2 = hud.get_viewport().get_visible_rect().size
@@ -154,7 +169,7 @@ func show_page() -> void:
 	tablet = hud.device_profile == "tablet" and screen.x >= 700 and screen.y >= 900
 	_choice_row = null
 	var resume: Button = hud._return_footer.get_child(1)
-	resume.disabled = case.stage == 2 and case.selected_claim < 0
+	resume.disabled = false
 	resume.visible = case.stage != 4
 	hud._return_footer.get_child(0).visible = case.stage != 4
 	var gate: Label = hud._modal_content.get_node_or_null("CaseGateReason")
@@ -180,14 +195,14 @@ func show_page() -> void:
 	match case.stage:
 		0:
 			line("證物甲｜恆曜客服對話・上週五")
-			line("「受款帳戶是恆曜公司專戶。先補繳四萬八千元解凍保證金，才能出金。」")
-			line("阿遠：我已轉了三十八萬。先留下這則訊息，再去車店找美晴核對。")
-			button("保存這則訊息",func() -> void: case.preserve_message(); show_page())
+			line("「哥放心，受款帳戶是恆曜公司專戶。先補繳四萬八千元解凍保證金，才能出金喔。」")
+			line("阿遠：我轉了三十八萬。……這則訊息先留著，去車店找美晴對。")
+			Art.skin_button(button("保存這則訊息",func() -> void: case.preserve_message(); show_page()),true)
 		1:
 			line("甲已留存 → 乙待核對 → 連結矛盾 → 封存",true)
-			line("美晴站在車店工作台旁。找到紅圍裙、拿扳手的人，靠近交談。")
-			line("左下拖移走路；右側拖曳看向。美晴會陪你核對手機裡的轉帳收據。")
-			button("收起案卷，去找美晴",hud._resume)
+			line("美晴在車店工作台旁邊，紅圍裙、手上拿扳手那個。走過去跟她講話。")
+			line("左邊拖著走路，右邊滑著看四周。美晴會陪你對手機裡的轉帳收據。")
+			Art.skin_button(button("收起案卷，去找美晴",hud._resume),true)
 		2:
 			if not compact:
 				line("甲｜客服聲稱「公司專戶」")
@@ -202,8 +217,8 @@ func show_page() -> void:
 				proof_list()
 		3:
 			if screen.y >= 600: contradiction()
-			else: line("甲「公司專戶」←→ 乙「個人戶名」",true)
-			line("✓ 戶名已核對・連結完成。選擇證物支持的判斷。")
+			else: line("甲「公司專戶」對上 乙「個人戶名」",true)
+			line("戶名已核對・連結完成。選擇證物支持的判斷。")
 			choices_row()
 			for i: int in case.REASONS.size(): button(case.REASONS[i],choose_reason.bind(i))
 		4:
@@ -241,10 +256,13 @@ func show_page() -> void:
 				press.tween_method(place_stamp,Vector2.ZERO,Vector2.ZERO,0.28)
 				press.parallel().tween_property(applicator,"modulate:a",0.0,0.28)
 				press.tween_callback(applicator.queue_free)
-			if screen.y >= 750: line("✓ 公司專戶 ←→ 個人戶名",true)
+			if screen.y >= 750: line("公司專戶，其實是個人戶名",true)
 			line(case.CONCLUSION)
-			line("✓ 核對完成 4／4・證物甲乙可隨時重讀。",true)
-			var next := button("回到街區，繼續斷鏈",hud._resume)
+			line("核對完成 4／4・證物甲乙可隨時重讀。",true)
+			photos()
+			var fresh:bool=hud._manager and not hud._manager.chapter_complete and hud._manager.mission_index==0 and hud._manager.get_target_key()=="phone"
+			var next := button("帶我找桌上的手機" if fresh else "回到街區",func() -> void: hud.case_continue_requested.emit())
+			next.name="NextEvidence"
 			# Preserve the established action while rendering it as secondary in
 			# every state, including keyboard focus after a completed case.
 			for state: String in ["normal","hover","pressed","focus"]:
@@ -252,12 +270,11 @@ func show_page() -> void:
 			for state: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 				next.add_theme_color_override(state,Art.PAPER)
 	if not case.feedback.is_empty():
-		if case.stage == 4: hud._modal_box.add_child(hud._label(case.feedback,13,Color("65502c")))
-		else: hud._modal_box.add_child(hud._label(case.feedback,13,Color("65502c")))
+		hud._modal_box.add_child(hud._label(case.feedback,13,Color("65502c")))
 	if not compact and case.stage != 4:
 		var progress := PanelContainer.new()
 		progress.name = "CaseEvidenceProgress"
-		progress.add_theme_stylebox_override("panel",hud._style(Art.CHARCOAL,Art.KRAFT,1))
+		progress.add_theme_stylebox_override("panel",Art.slip(false,Vector2(12,6)))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation",8)
 		progress.add_child(row)
@@ -265,7 +282,7 @@ func show_page() -> void:
 		icon.custom_minimum_size.x = 36
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		row.add_child(icon)
-		var progress_label: Label = hud._label("甲乙留證 2／2\n點按證物放大核對" if case.stage in [2,3] else "核對完成 4／4\n說詞・戶名・矛盾・封存" if case.stage == 4 else "留證 1／4・前往車店",14,Art.PAPER)
+		var progress_label: Label = hud._label(["尚未留證・先保存訊息","留證 1／4・前往車店","核對 2／4・點按證物放大核對","連結 3／4・選出證物支持的判斷"][case.stage],14,Desk.INK)
 		progress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(progress_label)
 		hud._modal_box.add_child(progress)
@@ -283,5 +300,5 @@ func choose_proof(index: int) -> void:
 	show_page()
 
 func choose_reason(index: int) -> void:
-	if case.conclude(index): hud.show_toast("✓ 完成第一份反詐案卷")
+	if case.conclude(index): hud.show_toast("第一份反詐案卷完成")
 	show_page()

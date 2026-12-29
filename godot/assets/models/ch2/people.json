@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "generator": "tools/blender/build_chapter2_people.py",
+  "license": "CC0-1.0",
+  "source": "MakeHuman Community MPFB CC0 hm08",
+  "characters": [
+    {
+      "bytes": 831928,
+      "triangles": 9734,
+      "materials": 6,
+      "animation_names": [
+        "idle",
+        "walk",
+        "run",
+        "attack",
+        "hit",
+        "drive",
+        "pedal",
+        "knockdown"
+      ],
+      "bones": 53,
+      "sha256": "f2045939ddb703727ad65eba31aa04e40607dd74331b24290cb10b5cac3cd503",
+      "name": "ch2_yuan",
+      "path": "godot/assets/models/ch2/ch2_yuan.glb",
+      "blend": "assets/source/blender/ch2/ch2_yuan.blend",
+      "height_m": 1.63,
+      "head_body_ratio": 7.666817146035562,
+      "label": "許予安｜記者，橄欖綠外套、珊瑚紅圍巾、相機",
+      "license": "CC0-1.0",
+      "person": "yuan"
+    },
+    {
+      "bytes": 1025928,
+      "triangles": 13021,
+      "materials": 6,
+      "animation_names": [
+        "idle",
+        "walk",
+        "run",
+        "attack",
+        "hit",
+        "drive",
+        "pedal",
+        "knockdown"
+      ],
+      "bones": 53,
+      "sha256": "d4d57a811899f68db9a496e67ece66fa91c673939982c589b32a1399e050fde0",
+      "name": "ch2_surong",
+      "path": "godot/assets/models/ch2/ch2_surong.glb",
+      "blend": "assets/source/blender/ch2/ch2_surong.blend",
+      "height_m": 1.57,
+      "head_body_ratio": 7.666823005624617,
+      "label": "吳素蓉｜早餐店老闆，芥末黃圍裙、花袖套、捲髮、鍋鏟",
+      "license": "CC0-1.0",
+      "person": "surong"
+    },
+    {
+      "bytes": 762944,
+      "triangles": 8715,
+      "materials": 6,
+      "animation_names": [
+        "idle",
+        "walk",
+        "run",
+        "attack",
+        "hit",
+        "drive",
+        "pedal",
+        "knockdown"
+      ],
+      "bones": 53,
+      "sha256": "7dbafaa299acad1332ff36801506011481d92ca99ae52a66d891bcbc04569d5c",
+      "name": "ch2_jiang",
+      "path": "godot/assets/models/ch2/ch2_jiang.glb",
+      "blend": "assets/source/blender/ch2/ch2_jiang.blend",
+      "height_m": 1.84,
+      "head_body_ratio": 7.469921347031301,
+      "label": "江岳｜保全主管，寬肩深藍制服、橘色肩章、平頭、手電筒",
+      "license": "CC0-1.0",
+      "person": "jiang"
+    },
+    {
+      "bytes": 797420,
+      "triangles": 8905,
+      "materials": 6,
+      "animation_names": [
+        "idle",
+        "walk",
+        "run",
+        "attack",
+        "hit",
+        "drive",
+        "pedal",
+        "knockdown"
+      ],
+      "bones": 53,
+      "sha256": "d3860d9016a26b887f53399c647fe6df9e4f06b14dd1a5550a4257e3bc06a6bb",
+      "name": "ch2_liao",
+      "path": "godot/assets/models/ch2/ch2_liao.glb",
+      "blend": "assets/source/blender/ch2/ch2_liao.blend",
+      "height_m": 1.78,
+      "head_body_ratio": 7.331273599264699,
+      "label": "廖啟宏｜恆曜投資教育負責人，酒紅西裝、金框眼鏡、平板",
+      "license": "CC0-1.0",
+      "person": "liao"
+    },
+    {
+      "bytes": 795536,
+      "triangles": 9987,
+      "materials": 6,
+      "animation_names": [
+        "idle",
+        "walk",
+        "run",
+        "attack",
+        "hit",
+        "drive",
+        "pedal",
+        "knockdown"
+      ],
+      "bones": 53,
+      "sha256": "9c2c7c2a163e0eeb24479491a1489888cc59ba1a497d7d65356674ee50a9310a",
+      "name": "ch2_zhou",
+      "path": "godot/assets/models/ch2/ch2_zhou.glb",
+      "blend": "assets/source/blender/ch2/ch2_zhou.blend",
+      "height_m": 1.73,
+      "head_body_ratio": 7.469920093227999,
+      "label": "周成｜藍色連帽上衣、灰色工作背心、空的識別證帶、亂髮",
+      "license": "CC0-1.0",
+      "person": "zhou"
+    }
+  ]
+}

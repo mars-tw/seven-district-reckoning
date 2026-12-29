@@ -7,6 +7,10 @@ var player: CharacterBody3D
 var parking_clock: float = 0.0
 var parking_target: String = ""
 var created_ids: Array[String] = []
+var on_demand: Array[String] = []
+const Props = preload("res://scripts/world/street_props.gd")
+## 看得懂的名字：撿的是什麼就寫什麼。
+const THINGS := {"SIDE_007_backpack": "周成的背包", "SIDE_007_water": "一箱飲用水", "SIDE_011_meals": "兩份餐盒", "SIDE_012_aid_box": "互助箱", "SIDE_010_part_1": "煞車線", "SIDE_010_part_2": "軸承", "SIDE_010_part_3": "燈泡"}
 
 const POINTS: Dictionary = {
 	"SIDE_001_sign_1": [-111, 22], "SIDE_001_sign_2": [-113, 38], "SIDE_001_sign_3": [-104, 57], "SIDE_001_mei": [-61, 58],
@@ -26,7 +30,8 @@ func setup(host: Node3D, content: Node, actor: CharacterBody3D) -> void:
 	world = host
 	manager = content
 	player = actor
-	world._add_object("optional_board", "街坊委託板｜E", "optional_menu", "sign", Vector3(-61, 0.12, 51), Vector3(0.8, 1.2, 0.4))
+	world._add_object("optional_board", "街坊委託板", "optional_menu", "", Vector3(-61, 0.12, 51), Vector3(0.8, 1.2, 0.4))
+	Props.dress(world, world.objects["optional_board"])
 	for task: Dictionary in manager.tasks:
 		for objective: Dictionary in task["objectives"]:
 			for id: String in objective["targets"]:
@@ -37,17 +42,10 @@ func setup(host: Node3D, content: Node, actor: CharacterBody3D) -> void:
 				var position_value := Vector3(float(point[0]), 0.12, float(point[1]))
 				position_value = _safe_location(position_value)
 				var kind: String = String(objective["world_kind"])
-				var model_name: String = "display"
-				if kind in ["sign", "photo", "bike_start", "car_start", "delivery_start"]:
-					model_name = "sign"
-				elif kind == "repair" or kind == "contact":
-					model_name = "desk"
-				elif kind in ["item", "bike_item", "delivery"]:
-					model_name = "wrench" if kind == "bike_item" else "planter"
-				elif kind.contains("checkpoint") or kind == "parking":
-					model_name = "barrier"
-				var caption: String = String(task["title"]) + "｜" + _kind_label(kind)
-				world._add_object(id, caption, String(objective["event"]), model_name, position_value, Vector3(0.7, 0.8, 0.4), kind == "sign")
+				var caption: String = String(task["title"]) + "｜" + str(THINGS.get(id, _kind_label(kind)))
+				world._add_object(id, caption, String(objective["event"]), "", position_value, Vector3(0.7, 0.8, 0.4), kind == "sign")
+				Props.dress(world, world.objects[id], kind)
+				if kind in Props.ON_DEMAND: on_demand.append(id)
 				if kind == "parking":
 					for x: float in [-2.2, 2.2]:
 						world._ground(position_value + Vector3(x, -0.04, 0), Vector3(0.09, 0.02, 7.6), Color(0.97, 0.89, 0.54), false)
@@ -63,7 +61,7 @@ func setup(host: Node3D, content: Node, actor: CharacterBody3D) -> void:
 	_highlight()
 
 func _kind_label(kind: String) -> String:
-	return String({"sign":"關閉看板", "evidence":"保存信件", "item":"領取物品", "bike_item":"騎車取件", "repair":"整理修復", "contact":"交付", "photo":"記錄街景", "bike_start":"騎車出發", "car_start":"駕車出發", "bike_checkpoint":"自行車路標", "car_checkpoint":"汽車路標", "parking":"停車區", "delivery_start":"領取急送", "delivery":"送達"}.get(kind, "互動"))
+	return String({"sign":"關掉看板", "evidence":"收好這封信", "item":"拿走", "bike_item":"拿零件", "repair":"動手修", "contact":"交給他", "photo":"拍一張", "bike_start":"騎車出發", "car_start":"開車出發", "bike_checkpoint":"路標", "car_checkpoint":"路標", "parking":"停這裡", "delivery_start":"領包裹", "delivery":"放這裡", "bike_contact":"送到這裡"}.get(kind, "互動"))
 
 func _safe_location(p: Vector3) -> Vector3:
 	if not world.city_life:
@@ -84,13 +82,13 @@ func use_object(id: String) -> bool:
 		return false
 	var objective: Dictionary = manager.get_active_objective()
 	if objective.is_empty() or id not in objective.get("remaining_targets", []):
-		world._notice("先在任務手機接這份委託")
+		world._notice("先到委託板接這份委託")
 		return true
 	if not _vehicle_matches(objective):
-		world._notice("這個目標需要指定的載具")
+		world._notice("這一趟要騎自行車" if objective.get("vehicle","") == "bicycle" else "這一趟要開車")
 		return true
 	if String(objective["world_kind"]).contains("checkpoint") or String(objective["world_kind"]) == "parking":
-		world._notice("通過路標，或把車停在標示區內")
+		world._notice("把車停進黃線裡" if String(objective["world_kind"]) == "parking" else "直接從路標旁邊過去就算數")
 		return true
 	accept(String(objective["event"]), id)
 	return true
@@ -101,7 +99,7 @@ func accept(event: String, id: String) -> bool:
 	var kind: String = String(world.objects[id].event_name)
 	if kind in ["collect_item", "collect_evidence", "collect_bike_part", "collect_street_view"]:
 		world.objects[id].set_collected(true)
-	world._notice(manager.last_notice if not manager.last_notice.is_empty() else "已完成這個委託目標")
+	world._notice(manager.last_notice if not manager.last_notice.is_empty() else "這一項好了")
 	world._save(false)
 	return true
 
@@ -150,14 +148,14 @@ func step(delta: float) -> void:
 					if absf(corner.x) > 2.2 or absf(corner.z) > 3.8: contained = false
 			if not contained:
 				parking_clock = 0
-				world._notice("把整台車對齊車格，再煞停")
+				world._notice("車子擺正，整台停進黃線裡")
 				continue
 			if parking_target != id:
 				parking_target = id
 				parking_clock = 0
 			parking_clock += delta
 			if parking_clock < 1.5:
-				world._notice("停穩車輛，等待驗收")
+				world._notice("停好，別動")
 				return
 		accept(String(objective["event"]), id)
 		return
@@ -175,5 +173,6 @@ func _highlight() -> void:
 	for id: String in created_ids:
 		var object: Node3D = world.objects[id]
 		object.text_label.visible = active.has(id)
+		if id in on_demand: object.put_out(active.has(id))
 		if active.has(id):
 			object.text_label.modulate = Color(1.0, 0.80, 0.34)

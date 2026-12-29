@@ -6,8 +6,22 @@ extends Node3D
 ## clear roads and the original metric Blender kit. It contains no task state.
 const DATA_PATH := "res://data/taiwan_expansion.json"
 const MODEL_DIR := "res://assets/models/"
+const Props = preload("res://scripts/world/street_props.gd")
 const SECTOR_SIZE := 90.0
 const WORLD_LIMIT := 400.0
+const People = preload("res://scripts/world/people.gd")
+const Cars = preload("res://scripts/world/street_cars.gd")
+# 同樣每區兩人，照地點挑工作服和便服，避免由座標取餘數反覆抽到同一批路人。
+const PASSERS := {
+	"market": ["ch2_surong", "street_b"],
+	"night_market": ["street_e", "tw_person_wei"],
+	"convenience": ["tw_person_ting", "civilian_human"],
+	"parcel_hub": ["yuan_human", "street_c"],
+	"greenway": ["street_d", "street_a"],
+	"river": ["street_f", "tw_person_lin"],
+	"heritage": ["street_a", "street_e"],
+	"creative": ["street_c", "street_d"]
+}
 var player: Node3D = null
 var _startup_progress: RefCounted
 var _temporary_scene_owner: Node3D
@@ -25,6 +39,8 @@ var _asset_manifest: Dictionary = {}
 var _asset_groups: Dictionary = {}
 var _surface_groups: Dictionary = {}
 var _committed_groups: Dictionary = {}
+## 街屋和路燈擺在哪，給招牌和夜間燈光用：名稱 → 世界座標的位置。
+var kit_places: Dictionary = {}
 var _sector_bodies: Dictionary = {}
 var _pending_colliders: Array[Dictionary] = []
 var _draws: Array[Dictionary] = []
@@ -114,6 +130,11 @@ func build_world() -> bool:
 	if not _startup_running(): return false
 	await _create_ambient_actors()
 	if not _startup_running(): return false
+	for group: Dictionary in _committed_groups.values():
+		var kit := str(group.get("key",""))
+		if kit not in ["streetlight","tw_arcade_shop","tw_rowhouse"]: continue
+		if not kit_places.has(kit): kit_places[kit] = []
+		for place: Transform3D in group["transforms"]: kit_places[kit].append((group["node"] as Node3D).global_transform*place)
 	_committed_groups.clear()
 	_counts["regions"] = _regions.size()
 	_counts["stations"] = _stations.size()
@@ -456,6 +477,11 @@ func _asset(key: String,p: Vector3,yaw: float = 0.0,large: bool = false,scale_va
 	var sector := _sector(p)
 	var group_key := _sector_key(sector)+":"+key
 	if not _asset_groups.has(group_key): _asset_groups[group_key] = {"sector":sector,"key":key,"mesh":mesh,"transforms":[],"large":large}
+	if key=="tw_scooter":
+		_asset_groups[group_key]["use_colors"] = true
+		if not _asset_groups[group_key].has("colors"): _asset_groups[group_key]["colors"] = []
+		(_asset_groups[group_key]["colors"] as Array).append(Props.PAINTS[Props.paint_index(p)])
+	elif key=="tree": yaw = Props.tree_yaw(p)
 	var basis := Basis(Vector3.UP,yaw)*Basis.from_scale(scale_value)
 	_asset_groups[group_key]["transforms"].append(Transform3D(basis,p-_sector_origin(sector)))
 	_visual_bounds.append(Transform3D(basis,p)*(_mesh_bounds[key] as AABB))
@@ -468,7 +494,7 @@ func _asset(key: String,p: Vector3,yaw: float = 0.0,large: bool = false,scale_va
 
 func _mesh(key: String) -> ArrayMesh:
 	if _mesh_cache.has(key): return _mesh_cache[key]
-	var path := MODEL_DIR+key+".glb"
+	var path := Props.path(key)
 	if not ResourceLoader.exists(path):
 		if not _counts["missing_assets"].has(key): _counts["missing_assets"].append(key)
 		return null
@@ -535,6 +561,7 @@ func _mesh(key: String) -> ArrayMesh:
 				material = material.duplicate() as StandardMaterial3D
 				(material as StandardMaterial3D).emission = Color("e6a365")
 				_night_materials.append(material as StandardMaterial3D)
+			if key=="tw_scooter": material = Props.variant("street",Color.WHITE,true) # 每台的烤漆顏色放在實例上
 			merged.surface_set_material(merged.get_surface_count()-1,material)
 	source.free()
 	_mesh_cache[key] = merged
@@ -636,8 +663,14 @@ func _sign(caption: String,p: Vector3,color: Color,yaw: float = 0.0) -> void:
 	label.no_depth_test = false
 	label.visibility_range_end = minf(_prop_distance,140.0)
 	label.visibility_range_end_margin = 12.0
+	label.double_sided = false
 	add_child(label)
 	_labels.append(label)
+	# 背面另放一面正向的字，從後面看不再是反字。
+	var back := label.duplicate() as Label3D
+	back.rotation.y = yaw+PI
+	add_child(back)
+	_labels.append(back)
 
 func _find_animation(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer: return node as AnimationPlayer
@@ -654,6 +687,7 @@ func _find_wheels(node: Node,output: Array[Node3D]) -> void:
 		await _find_wheels(child,output)
 
 func _actor_model(key: String) -> Node3D:
+	if People.known(key): return People.scene(key).instantiate() as Node3D
 	var path := MODEL_DIR+key+".glb"
 	if not ResourceLoader.exists(path):
 		if not _counts["missing_assets"].has(key): _counts["missing_assets"].append(key)
@@ -668,8 +702,10 @@ func _create_ambient_actors() -> void:
 		var route: Array[Vector3] = [center+Vector3(-18,.10,-18),center+Vector3(18,.10,-18),center+Vector3(18,.10,18),center+Vector3(-18,.10,18)]
 		for index: int in 2:
 			if _startup_progress != null and not await _startup_progress.checkpoint(): return
-			var model := _actor_model("civilian_human" if index==0 else "zhou_human")
+			var look: String = PASSERS.get(region["id"], PASSERS.market)[index]
+			var model := _actor_model(look)
 			if model==null: continue
+			People.fit_passer(model, look)
 			var body := CharacterBody3D.new()
 			body.name = "TaiwanCitizen_"+str(region["id"])+"_"+str(index)
 			body.position = route[index*2]
@@ -686,24 +722,11 @@ func _create_ambient_actors() -> void:
 			body.add_child(collision)
 			body.add_child(model)
 			add_child(body)
-			var animation := await _find_animation(model)
-			var clips: Dictionary = {}
-			if animation!=null:
-				for clip: StringName in animation.get_animation_list():
-					if _startup_progress != null and not await _startup_progress.checkpoint(): return
-					for request: String in ["walk","run"]:
-						if _startup_progress != null and not await _startup_progress.checkpoint(): return
-						if str(clip).to_lower()==request or str(clip).to_lower().ends_with("/"+request): clips[request] = clip
-				if clips.has("walk"):
-					animation.get_animation(clips["walk"]).loop_mode = Animation.LOOP_LINEAR
-					animation.play(clips["walk"])
-					animation.advance(float(index)*.17)
-				if clips.has("run"): animation.get_animation(clips["run"]).loop_mode = Animation.LOOP_LINEAR
-			citizens.append({"body":body,"model":model,"animation":animation,"clips":clips,"route":route,"waypoint":index*2+1,"step":1,"speed":1.05+float(index)*.15,"flee_until":0.0,"region":region["id"]})
+			citizens.append({"body":body,"model":model,"motion":PeopleMotion.attach(model,body),"route":route,"waypoint":index*2+1,"step":1,"speed":1.05+float(index)*.15,"flee_until":0.0,"region":region["id"]})
 	var route: Array[Vector3] = [Vector3(-380,.08,-380),Vector3(380,.08,-380),Vector3(380,.08,380),Vector3(-380,.08,380)]
 	for index: int in 4:
 		if _startup_progress != null and not await _startup_progress.checkpoint(): return
-		var model := _actor_model("car")
+		var model := Cars.pick(index+2).instantiate() as Node3D
 		if model==null: continue
 		model.name = "TaiwanTraffic_%d"%index
 		model.position = route[index].lerp(route[(index+1)%4],.42)
@@ -745,8 +768,8 @@ func _physics_process(delta: float) -> void:
 	for citizen: Dictionary in citizens:
 		var body := citizen["body"] as CharacterBody3D
 		var active := bool(body.get_meta("device_budget_active",true))
-		var animation := citizen["animation"] as AnimationPlayer
-		if animation!=null: animation.active = active
+		var motion: PeopleMotion = citizen["motion"]
+		if motion: motion.animator.active = active
 		if not active:
 			body.velocity = Vector3.ZERO
 			continue
@@ -764,9 +787,9 @@ func _physics_process(delta: float) -> void:
 		body.velocity.y = -1 if body.is_on_floor() else body.velocity.y-18*delta
 		body.move_and_slide()
 		(citizen["model"] as Node3D).rotation.y = lerp_angle((citizen["model"] as Node3D).rotation.y,atan2(direction.x,direction.z),minf(1,delta*8))
-		if animation!=null:
-			var clip: StringName = citizen["clips"].get("run" if fleeing else "walk",&"")
-			if not clip.is_empty() and animation.current_animation!=clip: animation.play(clip,.15)
+		if motion:
+			var real := body.get_real_velocity()
+			motion.move(Vector2(real.x,real.z).length())
 	for vehicle: Dictionary in traffic:
 		var model := vehicle["model"] as Node3D
 		if not bool(model.get_meta("device_budget_active",true)): continue

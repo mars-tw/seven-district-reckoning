@@ -19,7 +19,7 @@ func setup(world: Node3D, manager: Node, avatar: CharacterBody3D) -> void:
 		var point: Array = station["position"]
 		var p := Vector3(float(point[0]),0.10,float(point[1]))
 		var key: String = "TW_station_"+id
-		host._add_object(key,str(station["title"])+"｜生活互動","life_station","",p,Vector3(.25,.3,.25))
+		host._add_object(key,str(station["title"]),"life_station","",p,Vector3(.25,.3,.25))
 		var object: StaticBody3D = host.objects[key]
 		object.non_solid = true
 		object.collision.set_deferred("disabled",true)
@@ -30,19 +30,6 @@ func setup(world: Node3D, manager: Node, avatar: CharacterBody3D) -> void:
 		object.text_label.modulate = Color("b9e0bd")
 		station_ids[key] = id
 		host.targets[id] = p
-		var ring := MeshInstance3D.new()
-		var mesh := TorusMesh.new()
-		mesh.inner_radius = .7
-		mesh.outer_radius = .75
-		ring.mesh = mesh
-		ring.position.y = .065
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color("c7d0a5")
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		ring.material_override = material
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ring.visibility_range_end = 30
-		object.add_child(ring)
 	for id: String in life.characters:
 		var spec: Dictionary = life.characters[id]
 		var station: Dictionary = life.stations[str(spec["home_station"])]

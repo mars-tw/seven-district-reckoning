@@ -81,7 +81,7 @@ func is_unlocked(id: String) -> bool:
 
 func start_task(id: String) -> bool:
 	load_definition()
-	if not tasks.has(id) or not is_unlocked(id): return _reject("先完成這位街坊前一段的交代")
+	if not tasks.has(id) or not is_unlocked(id): return _reject("先把這位街坊上一段交代的事做完")
 	if status in ["active","choosing","returning"] or not cargo.is_empty(): return _reject("先完成或退回目前攜帶的工作物品")
 	if not bool(tasks[id]["repeatable"]) and _task_count(id)>0: return _reject("這段人物故事已完成，可接其他委託或重玩配送工作")
 	if float(cooldowns.get(id,0))>clock: return _reject("這張配送單還在整理，%d 秒後可再接；可先做其他工作" % ceili(float(cooldowns[id])-clock))
@@ -188,7 +188,7 @@ func handle_action(action: String, target: String, vehicle: String, position_val
 	if paused or status not in ["active","returning"]: return false
 	var step: Dictionary = get_current_step()
 	if action!=str(step.get("action","")) or target!=str(step.get("target","")): return _reject("這裡不是目前工作單的交付點")
-	if not can_interact(target,position_value): return _reject("請靠近實際櫃檯或收件人再操作")
+	if not can_interact(target,position_value): return _reject("太遠了，靠近櫃檯或收件人再試")
 	var required: String = str(step.get("required_vehicle","any"))
 	if required!="any" and vehicle!=required: return _reject("這張工作單需要"+("自行車" if required=="bicycle" else "汽車"))
 	if status=="returning":
@@ -203,21 +203,21 @@ func handle_action(action: String, target: String, vehicle: String, position_val
 			route_id = ""
 			step_index = 0
 			elapsed = 0
-			_announce("未交付物品已退回，可以接新工作")
+			_announce("沒送的東西都退回去了，可以接新工作")
 		else:
 			_announce("這站的物品已退回；其他物品還需退到各自取貨站")
 		updated.emit()
 		return true
 	var item_id: String = str(step.get("item_id",""))
-	if action=="verify_code" and code!=str(step.get("code","")): return _reject("取件碼不符；請核對遊戲工作單上的四碼，未取出任何包裹")
+	if action=="verify_code" and code!=str(step.get("code","")): return _reject("取件碼不對，再看一次工作單上的四碼。包裹還沒取出來")
 	if action=="pickup":
-		if item!=item_id: return _reject("物品不符；請選工作單指定的餐點或包裹")
+		if item!=item_id: return _reject("拿錯了，工作單上寫的不是這個")
 		if cargo.has(item_id): return _reject("這件物品已放進生活背包")
 		cargo.append(item_id)
 		cargo_origins[item_id] = target
 		return_station = str(cargo_origins[cargo[0]])
 	elif action in ["deliver","return"]:
-		if not item.is_empty() and item!=item_id: return _reject("選擇的物品不符合收件工作單")
+		if not item.is_empty() and item!=item_id: return _reject("這個不是收件人要的，再看一次工作單")
 		if not cargo.has(item_id): return _reject("生活背包裡沒有這次要交付的物品")
 		cargo.erase(item_id)
 		cargo_origins.erase(item_id)
@@ -226,7 +226,7 @@ func handle_action(action: String, target: String, vehicle: String, position_val
 	var task: Dictionary = tasks[active_id]
 	if route_id.is_empty() and task.has("choices") and not task["choices"].is_empty() and step_index>=task.get("steps",[]).size():
 		status = "choosing"
-		_announce("街坊想知道你的做法，請從生活手機選擇路線")
+		_announce("街坊在問你想怎麼做，到生活手機選路線")
 	elif step_index>=_steps(task,route_id).size():
 		_finish()
 	else:
@@ -286,7 +286,7 @@ func _finish() -> void:
 	status = "completed"
 	if task["repeatable"]: cooldowns[active_id] = clock+float(task.get("cooldown_seconds",0))
 	last_result = {"task_id":active_id,"route_id":selected,"cash":int(reward.get("cash",0)),"trust":int(reward.get("trust",0)),"elapsed":elapsed,"repeatable":task["repeatable"]}
-	_announce(str(task.get("completion_dialogue","工作單已交付"))+"｜獲得 %d 生活金" % int(reward.get("cash",0)))
+	_announce(str(task.get("completion_dialogue","工作單已交付"))+"｜獲得 %d 補給金" % int(reward.get("cash",0)))
 	completed.emit(active_id,last_result.duplicate(true))
 
 func _task_count(id: String) -> int:

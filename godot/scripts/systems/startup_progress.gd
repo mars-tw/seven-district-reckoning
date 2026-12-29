@@ -2,7 +2,7 @@ extends RefCounted
 signal world_frame_priority_released
 const Trace = preload("res://scripts/systems/boot_trace.gd")
 # Loading is a real startup state, never a substitute for the original title/game.
-const PHASES = {"first_frame": "正在準備街區", "base_world": "正在準備道路與建築", "actors": "正在準備人物與車輛", "district_life": "正在準備街坊", "content_world": "正在準備委託", "urban_detail": "正在準備街景", "contacts": "正在準備聯絡人", "expansion_terrain": "正在準備周邊地面", "bindings": "正在準備操作介面", "core_ready": "核心街區已準備好", "expansion": "正在準備周邊街區", "taiwan_world": "正在準備生活場所", "world_ready": "街區已準備好"}
+const PHASES = {"first_frame": "正在準備街區", "base_world": "正在鋪路、蓋房子", "actors": "正在牽車、找人", "district_life": "正在準備街坊", "content_world": "正在準備委託", "urban_detail": "正在準備街景", "contacts": "街坊正在走過來", "expansion_terrain": "正在鋪外圍的路", "bindings": "正在擺按鈕", "core_ready": "車店這一區好了", "expansion": "正在準備周邊街區", "taiwan_world": "店家正在開門", "world_ready": "街區已準備好"}
 const MAX_UNITS = 128
 # Loading is paused gameplay. Avoid dozens of expensive software-rendered UI
 # frames for a few milliseconds of construction; active streaming stays 2 ms.

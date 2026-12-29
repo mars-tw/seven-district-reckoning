@@ -1,7 +1,59 @@
 extends RefCounted
 ## R5 surface treatment of the existing licensed Blender kit. No collision/mesh replacement.
 const PATH := "res://assets/art/r5/"
-const HERO_FABRIC := preload("res://assets/art/r5/hero_fabric.gdshader")
+const WASH := preload("res://assets/shaders/u10_market/wash.gdshader")
+const BRUSH := preload("res://assets/art/u10/gouache.png")
+const PLASTER := preload("res://assets/art/r7/warm-plaster.webp")
+const CERAMIC := preload("res://assets/art/r5/ceramic-tile.webp")
+# 原模型部位 → 色票、反光強度。沿用貼圖，不在每個 instance 重建材質。
+const FINISHES := {
+	"PaintedCream": ["f2ca88", 0.14], "TiledMasonry": ["d6b585", 0.21],
+	"UrbanPaleConcrete": ["c0c5b9", 0.13], "UrbanStone": ["dec39a", 0.28],
+	"UrbanAnodizedMetal": ["346370", 0.55], "UrbanRecess": ["28404d", 0.19],
+	"WovenAwning": ["ce5434", 0.13], "FictionalShopAccent": ["237679", 0.29],
+	"LeafAndProduce": ["b1bb38", 0.25], "GalvanizedMetal": ["527a80", 0.49],
+	"CharcoalRecess": ["303849", 0.19], "Workshop_Gunmetal": ["286068", 0.51],
+	"Workshop_WarmOak": ["d2884a", 0.24], "Workshop_Ochre": ["ecac42", 0.34],
+	"Tool_BrushedSteel": ["a4bab0", 0.57], "Tool_Vermilion": ["cc4931", 0.37],
+	"R8_Terracotta": ["b75332", 0.16], "R8_OliveLeaves": ["769443", 0.14]
+}
+static var _paints: Dictionary = {}
+
+
+static func enamel(part: String, palette: int = 0) -> ShaderMaterial:
+	if not FINISHES.has(part): return null
+	var swatch: Array = FINISHES[part]
+	var pigment := Color(swatch[0])
+	if part == "WovenAwning":
+		pigment = [Color("c94c34"), Color("16767c"), Color("de8d34")][palette]
+	elif part == "FictionalShopAccent":
+		pigment = [Color("20696d"), Color("ae3e2e"), Color("cf7332")][palette]
+	elif part == "TiledMasonry":
+		pigment = [Color("d6b585"), Color("99b6ad"), Color("e0ad83")][palette]
+	var code := part + pigment.to_html(false)
+	if _paints.has(code): return _paints[code]
+	var look := ShaderMaterial.new()
+	look.shader = WASH
+	look.resource_name = "Wash_" + part
+	look.set_shader_parameter("pigment", pigment)
+	look.set_shader_parameter("gloss", float(swatch[1]))
+	look.set_shader_parameter("brush", BRUSH)
+	var tiles := part == "UrbanStone" or part == "TiledMasonry"
+	look.set_shader_parameter("surface", CERAMIC if tiles else PLASTER)
+	look.set_shader_parameter("tex_scale", 0.13 if tiles else 0.22)
+	look.set_shader_parameter("grain", 0.78 if tiles else 0.32)
+	_paints[code] = look
+	return look
+
+
+static func dress_front(model: Node3D, palette: int = 0) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.mesh: continue
+		for i: int in mesh.mesh.get_surface_count():
+			var old := mesh.get_active_material(i)
+			if not old: continue
+			var color := enamel(old.resource_name, palette)
+			if color: mesh.set_surface_override_material(i, color)
 
 static func surface(id: String, scale_value: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -15,19 +67,8 @@ static func surface(id: String, scale_value: float = 0.0) -> StandardMaterial3D:
 		mat.uv1_scale = Vector3.ONE * scale_value
 	return mat
 
-static func plaster_surface() -> StandardMaterial3D:
-	var plaster := StandardMaterial3D.new()
-	plaster.albedo_texture = load("res://assets/art/r7/warm-plaster.webp")
-	plaster.albedo_color = Color("c2b395")
-	plaster.uv1_triplanar = true
-	plaster.uv1_world_triplanar = true
-	plaster.uv1_scale = Vector3.ONE * 0.20
-	plaster.roughness = 0.94
-	return plaster
-
 static func dress_building(model: Node3D, shop: bool) -> void:
-	var tile := surface("ceramic-tile", 0.13 if shop else 0.08)
-	var plaster := plaster_surface()
+	dress_front(model)
 	var glass: ShaderMaterial
 	if shop:
 		glass = ShaderMaterial.new()
@@ -39,11 +80,7 @@ static func dress_building(model: Node3D, shop: bool) -> void:
 			var old := mesh.get_active_material(i) as StandardMaterial3D
 			if not old: continue
 			var key := old.resource_name
-			if "PaleConcrete" in key:
-				mesh.set_surface_override_material(i, plaster)
-			elif shop and "Stone" in key:
-				mesh.set_surface_override_material(i, tile)
-			elif shop and "Glazing" in key:
+			if shop and "Glazing" in key:
 				mesh.set_surface_override_material(i, glass)
 			elif "Glazing" in key:
 				var muted := old.duplicate() as StandardMaterial3D
@@ -92,6 +129,7 @@ static func dress_shop(host: Node3D) -> void:
 	fixtures.position = Vector3(-51,0.12,61.0)
 	for mesh: Node in fixtures.find_children("*","MeshInstance3D",true,false): mesh.set_meta("device_keep_visible",true)
 	host.add_child(fixtures)
+	dress_front(fixtures)
 	# Artwork attached to the existing frontage; not a new 3D asset.
 	decal(host, "shop-sign", Vector3(-49.4, 3.72, 60.94), Vector2(5.2, 1.73))
 	decal(host, "rolling-shutter", Vector3(-46.7, 2.35, 60.75), Vector2(3.4, 4.5))
@@ -109,6 +147,7 @@ static func dress_shop(host: Node3D) -> void:
 	workbench.rotation.y = PI
 	for mesh: Node in workbench.find_children("*","MeshInstance3D",true,false): mesh.set_meta("device_keep_visible",true)
 	host.add_child(workbench)
+	dress_front(workbench)
 	var bench_shadow := preload("res://scripts/world/contact_shadow.gd").new()
 	bench_shadow.name = "WorkbenchContactShadow"
 	bench_shadow.position = Vector3(-54,0.17,58.5)
@@ -121,31 +160,3 @@ static func dress_shop(host: Node3D) -> void:
 		contact.scale = spec[1]
 		host.add_child(contact)
 	preload("res://scripts/world/opening_street.gd").fit(host,"bicycle",Vector3(-52.7,0.10,59.2),Vector3(1.7,1.05,0.48),PI*0.5)
-
-static func dress_hero(model: Node) -> void:
-	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		for i: int in mesh.mesh.get_surface_count():
-			var old := mesh.get_active_material(i) as StandardMaterial3D
-			if not old: continue
-			if old.resource_name.ends_with("_Fabric"):
-				var cloth := ShaderMaterial.new()
-				cloth.shader = preload("res://assets/art/r7/hero_fabric.gdshader")
-				cloth.set_shader_parameter("fabric_texture", old.albedo_texture)
-				mesh.set_surface_override_material(i, cloth)
-			elif old.resource_name.ends_with("_Shoes"):
-				var shoes := old.duplicate() as StandardMaterial3D
-				shoes.albedo_color = Color("ddd9cb")
-				shoes.albedo_texture = null
-				mesh.set_surface_override_material(i, shoes)
-
-static func dress_counter(model: Node3D) -> void:
-	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		for i: int in mesh.mesh.get_surface_count():
-			var old := mesh.get_active_material(i) as StandardMaterial3D
-			if not old: continue
-			var mat := old.duplicate() as StandardMaterial3D
-			mat.albedo_color = Color("644734") if "wood" in old.resource_name else Color("424a49")
-			mat.roughness = 0.86
-			mesh.set_surface_override_material(i,mat)

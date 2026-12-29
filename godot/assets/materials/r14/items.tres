@@ -1,0 +1,15 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/r14/items_col.webp" id="1"]
+[ext_resource type="Texture2D" path="res://assets/art/r14/items_orm.webp" id="2"]
+[ext_resource type="Texture2D" path="res://assets/art/r14/items_nrm.webp" id="3"]
+
+[resource]
+resource_name = "R14_items"
+albedo_texture = ExtResource("1")
+orm_texture = ExtResource("2")
+normal_enabled = true
+normal_texture = ExtResource("3")
+ao_enabled = true
+ao_light_affect = 0.25
+texture_filter = 5

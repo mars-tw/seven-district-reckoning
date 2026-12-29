@@ -1,0 +1,270 @@
+{
+ "schema": 1,
+ "note": "車店的穿搭與佈置。外套會影響找信，泡茶桌讓夥伴早點回來。cost 是補給金。",
+ "slots": [
+  {
+   "id": "jacket",
+   "title": "外套",
+   "one": true
+  },
+  {
+   "id": "bag",
+   "title": "外送包",
+   "one": true
+  },
+  {
+   "id": "car",
+   "title": "車漆",
+   "one": true
+  },
+  {
+   "id": "bike",
+   "title": "腳踏車",
+   "one": true
+  },
+  {
+   "id": "glow",
+   "title": "車底燈",
+   "one": true
+  },
+  {
+   "id": "decor",
+   "title": "車店佈置",
+   "one": false
+  }
+ ],
+ "items": [
+  {
+   "id": "jacket_navy",
+   "slot": "jacket",
+   "title": "藏青",
+   "line": "跑外送那件。袖子的反光條還在。",
+   "cost": 0,
+   "color": ""
+  },
+  {
+   "id": "jacket_brick",
+   "slot": "jacket",
+   "title": "磚紅",
+   "line": "素蓉遠遠就認得你，會指給你看頂樓的信。",
+   "cost": 180,
+   "color": "a33a22"
+  },
+  {
+   "id": "jacket_moss",
+   "slot": "jacket",
+   "title": "墨綠",
+   "line": "跟河堤的草一個顏色，去後巷找信更容易。",
+   "cost": 180,
+   "color": "3f5a34"
+  },
+  {
+   "id": "jacket_mustard",
+   "slot": "jacket",
+   "title": "芥末黃",
+   "line": "素蓉挑的。她認得這件，會指給你看頂樓的信。",
+   "cost": 220,
+   "color": "c08a1e"
+  },
+  {
+   "id": "jacket_char",
+   "slot": "jacket",
+   "title": "炭黑",
+   "line": "去後巷找信更容易。晚上騎車記得擦亮反光條。",
+   "cost": 260,
+   "color": "2b2c30"
+  },
+  {
+   "id": "bag_orange",
+   "slot": "bag",
+   "title": "外送橘",
+   "line": "十年了，拉鍊換過兩次。",
+   "cost": 0,
+   "color": ""
+  },
+  {
+   "id": "bag_olive",
+   "slot": "bag",
+   "title": "軍綠",
+   "line": "耐髒，便當湯漏了也看不太出來。",
+   "cost": 120,
+   "color": "5c6334"
+  },
+  {
+   "id": "bag_wine",
+   "slot": "bag",
+   "title": "酒紅",
+   "line": "跟美晴的圍裙同一塊布剪的。",
+   "cost": 120,
+   "color": "7c1f2c"
+  },
+  {
+   "id": "bag_cream",
+   "slot": "bag",
+   "title": "米白",
+   "line": "好看，但是麵線那單請先綁好。",
+   "cost": 140,
+   "color": "d9caa6"
+  },
+  {
+   "id": "car_red",
+   "slot": "car",
+   "title": "原廠紅",
+   "line": "車店那台共用車，出廠就是這個顏色。",
+   "cost": 0,
+   "color": ""
+  },
+  {
+   "id": "car_white",
+   "slot": "car",
+   "title": "雪白",
+   "line": "洗車的錢要自己出。",
+   "cost": 240,
+   "color": "e8e6df"
+  },
+  {
+   "id": "car_blue",
+   "slot": "car",
+   "title": "午夜藍",
+   "line": "晚上停在路燈下最好看。",
+   "cost": 240,
+   "color": "1f3f78"
+  },
+  {
+   "id": "car_gold",
+   "slot": "car",
+   "title": "香檳金",
+   "line": "周成說像結婚禮車。",
+   "cost": 320,
+   "color": "b89a5e"
+  },
+  {
+   "id": "car_black",
+   "slot": "car",
+   "title": "消光黑",
+   "line": "美晴噴了兩個晚上，不准刮到。",
+   "cost": 360,
+   "color": "24262b"
+  },
+  {
+   "id": "bike_blue",
+   "slot": "bike",
+   "title": "天空藍",
+   "line": "巷子裡最不會被認錯的一台。",
+   "cost": 0,
+   "color": ""
+  },
+  {
+   "id": "bike_red",
+   "slot": "bike",
+   "title": "番茄紅",
+   "line": "予安說拍照會搶鏡頭。",
+   "cost": 120,
+   "color": "c2301f"
+  },
+  {
+   "id": "bike_yellow",
+   "slot": "bike",
+   "title": "檸檬黃",
+   "line": "阿維挑的，河岸那邊一眼就看到。",
+   "cost": 120,
+   "color": "e0b51d"
+  },
+  {
+   "id": "bike_mint",
+   "slot": "bike",
+   "title": "薄荷綠",
+   "line": "跟便利店招牌撞色，店員很高興。",
+   "cost": 120,
+   "color": "57b397"
+  },
+  {
+   "id": "glow_none",
+   "slot": "glow",
+   "title": "不裝",
+   "line": "安安靜靜開車。",
+   "cost": 0,
+   "color": ""
+  },
+  {
+   "id": "glow_amber",
+   "slot": "glow",
+   "title": "琥珀",
+   "line": "跟車店門口那盞燈同一個顏色。",
+   "cost": 300,
+   "color": "ff9a2e"
+  },
+  {
+   "id": "glow_teal",
+   "slot": "glow",
+   "title": "青綠",
+   "line": "下雨的時候，地上會跟著亮一片。",
+   "cost": 300,
+   "color": "25d9c0"
+  },
+  {
+   "id": "glow_pink",
+   "slot": "glow",
+   "title": "桃紅",
+   "line": "夾娃娃機店的老闆說很有品味。",
+   "cost": 300,
+   "color": "ff3f8e"
+  },
+  {
+   "id": "glow_blue",
+   "slot": "glow",
+   "title": "海藍",
+   "line": "停好車記得關，會吵到樓上。",
+   "cost": 300,
+   "color": "3d7dff"
+  },
+  {
+   "id": "decor_planters",
+   "slot": "decor",
+   "title": "門口盆栽",
+   "line": "三盆。阿遠負責澆水，美晴負責罵他忘記澆。",
+   "cost": 90,
+   "color": ""
+  },
+  {
+   "id": "decor_bench",
+   "slot": "decor",
+   "title": "等車長椅",
+   "line": "以前客人都站著等，現在有得坐。",
+   "cost": 120,
+   "color": ""
+  },
+  {
+   "id": "decor_tea",
+   "slot": "decor",
+   "title": "泡茶桌",
+   "line": "春伯出茶葉，你出桌子。夥伴每趟早六秒回來。",
+   "cost": 160,
+   "color": ""
+  },
+  {
+   "id": "decor_neon",
+   "slot": "decor",
+   "title": "補胎霓虹招牌",
+   "line": "晚上整條街都看得到，濕路面上還有一塊。",
+   "cost": 260,
+   "color": ""
+  },
+  {
+   "id": "decor_lanterns",
+   "slot": "decor",
+   "title": "騎樓燈串",
+   "line": "素蓉收攤順手幫忙掛的。",
+   "cost": 200,
+   "color": ""
+  },
+  {
+   "id": "decor_crates",
+   "slot": "decor",
+   "title": "零件木箱",
+   "line": "煞車線、軸承、燈泡，終於不用趴在地上找。",
+   "cost": 110,
+   "color": ""
+  }
+ ]
+}

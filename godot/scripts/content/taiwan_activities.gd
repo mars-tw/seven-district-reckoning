@@ -115,7 +115,7 @@ func advance_time(delta: float) -> void:
 	while round_elapsed>=period and status=="active":
 		if not round_resolved:
 			mistakes += 1
-			last_notice = "這一拍沒有踏中，下一拍再試"
+			last_notice = "這拍沒踩到，下一拍再來"
 		round_elapsed -= period
 		round_index += 1
 		round_resolved = false
@@ -132,7 +132,7 @@ func handle_input(action: String) -> bool:
 		var expected: String = str(recipe["steps"][craft_index%3])
 		if action!=expected:
 			mistakes = mini(100,mistakes+1)
-			return _say("材料不符，依配色卡重選；作品仍可完成")
+			return _say("拿錯材料了，看配色卡再選一次，作品一樣做得完")
 		craft_index += 1
 		round_index = craft_index/3
 		score = maxi(0,100-mistakes*10)
@@ -150,7 +150,7 @@ func handle_input(action: String) -> bool:
 		score = hits*100/int(task["rounds"])
 		return _say("踏中了！等下一拍",true)
 	mistakes += 1
-	return _say("踩錯腳，下一拍再交替" if action!=expected else "太早或太晚了，等游標進金色區間")
+	return _say("踩錯腳，下一拍再交替" if action!=expected else "太早或太晚了，等游標走到金色區間")
 
 func visit_station(station_id: String, position: Vector3, vehicle: String = "any") -> bool:
 	if paused or status!="active" or not activities.has(active_id) or activities[active_id]["kind"]!="walk": return false
@@ -171,7 +171,7 @@ func _finish(success: bool) -> void:
 		completion_counts[active_id] = int(completion_counts[active_id])+1
 		if not badges.has(active_id): badges.append(active_id)
 	last_result = {"id":active_id,"success":success,"score":score,"hits":hits,"mistakes":mistakes,"elapsed":elapsed,"best":best[active_id]}
-	last_notice = ("活動完成！" if success else "這次沒過關，可再練一次。")+" 成績 %d／100；最佳 %d／100" % [score,best[active_id]]
+	last_notice = ("活動完成！" if success else "這次沒過，再練一次就好。")+" 成績 %d／100；最佳 %d／100" % [score,best[active_id]]
 	notice.emit(last_notice)
 	completed.emit(active_id,last_result.duplicate(true))
 	updated.emit()

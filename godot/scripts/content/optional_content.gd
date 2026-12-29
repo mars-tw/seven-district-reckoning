@@ -64,10 +64,10 @@ func start_task(id: String) -> bool:
 	if task.is_empty():
 		return false
 	if status == "active":
-		_announce("先完成或取消手上的委託，再選下一個。")
+		_announce("先把手上的委託做完或取消，再選下一個。")
 		return false
 	if not bool(task["repeatable"]) and _completed_tasks.has(id):
-		_announce("這份委託已完成，零件券也領過了。")
+		_announce("這份委託做完了，獎勵也領過了。")
 		return false
 	active_id = id
 	status = "active"
@@ -91,7 +91,7 @@ func start_task(id: String) -> bool:
 
 func cancel_task() -> void:
 	_clear_active()
-	_announce("委託已先放下；完成成果與街景相簿都還在。")
+	_announce("委託先放下了，完成的成果和街景相簿都還在。")
 	_notify()
 
 
@@ -116,7 +116,7 @@ func handle_event(event_name: String, target_id: String) -> bool:
 		var point_amount: int = int(task.get("point_reward", 0))
 		wallet += point_amount
 		rewarded.emit({"task_id": active_id, "point_id": target_id, "parts_vouchers": point_amount, "evidence_score": 0, "community_trust": 0, "rescued_bonus": 0, "first_completion": false})
-		_announce("街景已收進相簿（%d／8），獲得 %d 零件券。" % [collected_points.size(), point_amount])
+		_announce("街景已收進相簿（%d／8），獲得 %d 補給金。" % [collected_points.size(), point_amount])
 	if done.size() >= int(objective["required"]):
 		var completed_index := objective_index
 		objective_index += 1
@@ -140,7 +140,7 @@ func advance_time(delta: float) -> void:
 	elapsed = minf(elapsed + delta, limit)
 	if elapsed >= limit:
 		status = "failed"
-		_announce("時間到了。這次沒有領獎；在委託板選同一個活動就能再試。")
+		_announce("時間到，這次沒有獎。到委託板選同一個活動，再來一次。")
 		_notify()
 	elif ceili(elapsed) != previous_second:
 		updated.emit()
@@ -166,13 +166,13 @@ func _complete_task(task: Dictionary) -> void:
 		best_times[active_id] = elapsed
 	var result := str(task["completion_dialogue"])
 	if first and int(task["reward"]["parts_vouchers"]) > 0:
-		result += "\n獲得 %d 零件券。" % int(task["reward"]["parts_vouchers"])
+		result += "\n獲得 %d 補給金。" % int(task["reward"]["parts_vouchers"])
 	if is_record:
 		result += "\n本次 %.1f 秒，最佳 %.1f 秒。" % [elapsed, float(best_times[active_id])]
 		if new_best:
 			result += "新紀錄！"
 		if not first:
-			result += "本次重玩沒有重複領獎。"
+			result += "重玩不會再領一次獎。"
 	_announce(result)
 
 
@@ -185,7 +185,7 @@ func get_active_text() -> String:
 	if status == "idle":
 		return "到委託板選支線或活動。主線可以同時繼續。"
 	if status == "failed":
-		return "時間到了。到委託板選同一個活動重試；第一次完成才領獎。"
+		return "時間到。到委託板選同一個活動重試，第一次完成才有獎。"
 	if status == "completed":
 		return last_notice
 	var objective := get_active_objective()
@@ -218,18 +218,6 @@ func get_active_target_keys() -> Array[String]:
 	var targets: Array[String] = []
 	targets.assign(get_active_objective().get("remaining_targets", []))
 	return targets
-
-
-func get_target_keys() -> Array[String]:
-	return get_active_target_keys()
-
-
-func get_active_status() -> String:
-	return status
-
-
-func get_active_time() -> float:
-	return get_remaining_time()
 
 
 func get_remaining_time() -> float:
@@ -311,7 +299,7 @@ func from_dict(data: Dictionary) -> bool:
 	if status == "completed":
 		last_notice = str(get_task(active_id)["completion_dialogue"])
 	elif status == "failed":
-		last_notice = "活動時間到了；到委託板選同一個活動就能重試。"
+		last_notice = "活動時間到了，到委託板選同一個活動就能重來。"
 	_notify()
 	return true
 

@@ -57,10 +57,10 @@ func street_result() -> Dictionary:
 			if event.kind == "action": action = int(event.choice)
 		if entry().complete and street_choice >= 0: action = street_choice
 		if action < 0: return {}
-		return {"place":"美晴車店","heading":"封存後行動回放" if entry().complete and street_choice > 0 else "美晴的處置｜已封存" if entry().complete else "美晴的處置｜尚待修正", "payment":"已照乙付款（待撤回）" if action == 1 else "已暫停付款，缺甲待補" if action == 2 else "已暫停付款", "count":1 if action == 2 else 2,"papers":["乙"] if action == 2 else ["甲","乙"],"line":["美晴：先停付，留下甲乙問清楚。\n今天不用再墊錢。","美晴：錢已付出，先留下兩件。\n回店核對能否撤回。","美晴：已停付，甲件卻沒留下。\n回去補原件，再請對方解釋。"][action],"replay":entry().complete and street_choice > 0,"choice":action}
+		return {"place":"美晴車店","heading":"如果當時選了別的" if entry().complete and street_choice > 0 else "美晴的處置｜已封存" if entry().complete else "美晴的處置｜尚待修正", "payment":"已照乙付款（待撤回）" if action == 1 else "已暫停付款，缺甲待補" if action == 2 else "已暫停付款", "count":1 if action == 2 else 2,"papers":["乙"] if action == 2 else ["甲","乙"],"line":["美晴：先不要付，甲乙留著問清楚。\n今天一毛都不用再墊。","美晴：錢付出去了，兩件先留好。\n回店裡看能不能撤回。","美晴：付款是停了，甲件咧？\n回去補原件，再叫對方解釋。"][action],"replay":entry().complete and street_choice > 0,"choice":action}
 	if not entry().complete: return {}
-	if active == "before_night": return {"place":"美晴車店","heading":"收據已貼回｜已封存","payment":"晚班猜測已撤回","count":3,"papers":["甲","乙","丙"],"line":"美晴：17：42 已開立，不能再說一定是晚班。","replay":false}
-	return {"place":"橘盒取件站","heading":"街坊已核對｜已封存","payment":"前後紀錄都已保留","count":2,"papers":["首筆","末筆"],"line":"吳安琪：六點前後都有，先照紀錄更正說法。","replay":false}
+	if active == "before_night": return {"place":"美晴車店","heading":"收據已貼回｜已封存","payment":"晚班猜測已撤回","count":3,"papers":["甲","乙","丙"],"line":"美晴：17：42 就開好了，別再說一定是晚班。","replay":false}
+	return {"place":"橘盒取件站","heading":"街坊已核對｜已封存","payment":"前後紀錄都已保留","count":2,"papers":["首筆","末筆"],"line":"吳安琪：六點前後都有啦，照紀錄改過來就好。","replay":false}
 
 func result_position() -> Vector3:
 	if active.is_empty(): return Vector3.ZERO
@@ -197,7 +197,7 @@ func collect(point: Vector3, on_foot: bool = true) -> int:
 	if not nearby(point,on_foot): return -1
 	var i := pending()
 	entry().collected.append(i)
-	feedback = "已留存原文。讀完後可收起案卷，跟著導引找下一份。"
+	feedback = "已留存原文。讀完就收起案卷，去找下一份。"
 	changed.emit()
 	return i
 

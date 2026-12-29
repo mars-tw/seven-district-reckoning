@@ -13,11 +13,19 @@ var has_waypoint: bool = false
 var map_font: Font
 var world_radius: float = 150.0
 var navigation_roads: Array[Dictionary] = []
+## 照路走的路線，畫成一排圖釘頭。
+var route := PackedVector2Array()
+const Art = preload("res://scripts/ui/art_theme.gd")
+## 由遊戲裡的街區從正上方拍下來、再處理成紙本地圖的底圖，涵蓋 800 × 800 公尺。
+const BASE := "res://assets/art/r14/district-map.webp"
+var base_map: Texture2D
+const PLACES := {"mei_shop": "美晴車店", "safe_point": "安全集合點"}
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(maxf(180,custom_minimum_size.x),maxf(180,custom_minimum_size.y))
 	map_font = load("res://assets/fonts/SevenDistrictSansTC-Regular.otf") as Font
-	tooltip_text = "點地圖標示目的地；標記只提供方向，不會移動角色。"
+	if ResourceLoader.exists(BASE): base_map = load(BASE) as Texture2D
+	tooltip_text = "點一下地圖，就會標出要去的地方。"
 	resized.connect(queue_redraw)
 
 func setup(region_data: Array[Dictionary], building_bounds: Array[AABB], points: Dictionary) -> void:
@@ -49,50 +57,49 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var area: Rect2 = _area()
-	draw_rect(area,Color("213b3b"))
-	var colors: Array[Color] = [Color("40584b"),Color("324d59"),Color("42664d"),Color("535348"),Color("3c4e60"),Color("4a5351")]
-	for index: int in districts.size():
-		var region: Dictionary = districts[index]
-		var bounds: Array = region.get("bounds",[])
-		if bounds.size() != 4: continue
-		var a := world_to_map(Vector2(float(bounds[0]),float(bounds[1])))
-		var b := world_to_map(Vector2(float(bounds[2]),float(bounds[3])))
-		draw_rect(Rect2(a,b-a),colors[index % colors.size()])
-	for street: float in [-137.0,0.0,137.0]:
-		var width: float = area.size.x * (15.0 if street == 0 else 10.0) / (world_radius*2.0)
-		var end_value: float = 147.0 if street == 0 else 137.0
-		draw_line(world_to_map(Vector2(-end_value,street)),world_to_map(Vector2(end_value,street)),Color("728181"),width,true)
-		draw_line(world_to_map(Vector2(street,-end_value)),world_to_map(Vector2(street,end_value)),Color("728181"),width,true)
-	for street: float in [-76.0,76.0]:
-		draw_line(world_to_map(Vector2(-80,street)),world_to_map(Vector2(80,street)),Color("728181"),area.size.x*12/(world_radius*2.0),true)
-		draw_line(world_to_map(Vector2(street,-80)),world_to_map(Vector2(street,80)),Color("728181"),area.size.x*12/(world_radius*2.0),true)
-	for side: float in [-1.0,1.0]:
-		draw_line(world_to_map(Vector2(side*80,76)),world_to_map(Vector2(side*137,76)),Color("728181"),area.size.x*10/(world_radius*2.0),true)
-		draw_line(world_to_map(Vector2(side*76,80)),world_to_map(Vector2(side*76,137)),Color("728181"),area.size.x*10/(world_radius*2.0),true)
-	for road: Dictionary in navigation_roads:
-		var a: Array = road["a"]
-		var b: Array = road["b"]
-		draw_line(world_to_map(Vector2(float(a[0]),float(a[1]))),world_to_map(Vector2(float(b[0]),float(b[1]))),Color("87938b"),maxf(1,area.size.x*float(road.get("width",12))/(world_radius*2)),true)
-	for block: AABB in blocks:
-		var a := world_to_map(Vector2(block.position.x,block.position.z))
-		var b := world_to_map(Vector2(block.end.x,block.end.z))
-		draw_rect(Rect2(a,b-a),Color("a3aca5"))
-	for index: int in districts.size():
-		var region: Dictionary = districts[index]
+	draw_texture_rect(Art.ui("page"),area.grow(area.size.x*0.045),false)
+	draw_texture_rect(base_map if base_map else Art.texture("case-paper"),area,false)
+	for region: Dictionary in districts:
 		var value: Variant = region.get("marker",[])
 		if not value is Array or value.size()!=2: continue
-		var at := world_to_map(Vector2(float(value[0]),float(value[1])))
 		if map_font and area.size.x > 250:
-			draw_string(map_font,at + Vector2(-24,-6),str(region.get("name",region.get("title","街區"))),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("e2e9de"))
+			_name(world_to_map(Vector2(float(value[0]),float(value[1]))),str(region.get("name",region.get("title","街區"))),area.size.x*0.030)
 	for key: String in markers:
-		var at := world_to_map(markers[key])
-		var color: Color = Color("76bfd0") if key=="car" else Color("9ccc83") if key=="bicycle" else Color("dfcc99")
-		draw_circle(at,4,color)
-	if has_target:
-		draw_line(world_to_map(player_position),world_to_map(target_position),Color("dfbd72"),2,true)
-		draw_rect(Rect2(world_to_map(target_position)-Vector2.ONE*4,Vector2.ONE*8),Color("efc56b"))
-	if has_waypoint:
-		draw_line(world_to_map(player_position),world_to_map(waypoint_position),Color("70d1ce"),1.5,true)
-		draw_circle(world_to_map(waypoint_position),6,Color("70d1ce"),false,2,true)
-	draw_circle(world_to_map(player_position),5,Color("f1f2e5"))
-	draw_rect(area,Color("78908a"),false,1)
+		if key in ["car","bicycle"] or PLACES.has(key): continue
+		_stamp("swatch",world_to_map(markers[key]),8.0,Color("e8c46a"))
+	var stride := 0.0
+	for index: int in range(1,route.size()):
+		stride += route[index].distance_to(route[index-1])
+		if stride < world_radius*0.035: continue
+		stride = 0.0
+		_stamp("swatch",world_to_map(route[index]),7.0,Color("d4472c"))
+	for key: String in PLACES:
+		if markers.has(key): _pin(world_to_map(markers[key]),"pin_amber",20.0)
+	if markers.has("bicycle"): _stamp("icon_bike",world_to_map(markers["bicycle"]),30.0)
+	if markers.has("car"): _stamp("icon_car",world_to_map(markers["car"]),26.0)
+	if has_target: _pin(world_to_map(target_position),"pin_red",27.0)
+	if has_waypoint: _pin(world_to_map(waypoint_position),"pin_teal",27.0)
+	draw_set_transform(world_to_map(player_position),facing,Vector2.ONE)
+	draw_texture_rect(Art.ui("me"),Rect2(-14,-14,28,28),false)
+	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+
+## 人面向哪邊，羅盤針就轉哪邊。北在上。
+var facing := 0.0
+
+func _stamp(id: String, at: Vector2, side: float, tone: Color = Color.WHITE) -> void:
+	draw_texture_rect(Art.ui(id),Rect2(at-Vector2.ONE*side*0.5,Vector2.ONE*side),false,tone)
+
+## 圖釘：針尖就是目的地。
+func _pin(at: Vector2, id: String, wide: float) -> void:
+	var art := Art.ui(id)
+	var tall := wide*art.get_height()/art.get_width()
+	draw_texture_rect(art,Rect2(at-Vector2(wide*0.5,tall),Vector2(wide,tall)),false)
+
+func _name(at: Vector2, text: String, size_value: float) -> void:
+	text = tr(text)
+	var font_size := clampi(roundi(size_value),12,17)
+	var width := map_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+	var base := at+Vector2(-width*0.5,-9)
+	base.x = clampf(base.x,_area().position.x+3,_area().end.x-width-3)
+	draw_string_outline(map_font,base,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,5,Color("fbf1da",0.92))
+	draw_string(map_font,base,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color("3a2416"))

@@ -67,9 +67,9 @@ func progress_text(current: String) -> String:
 	var text: String = "解法完成 %d／3｜%s" % [completed_count(), "　".join(marks)]
 	var suggestion: String = next_suggestion(current)
 	if not suggestion.is_empty():
-		text += "\n下一局試試「%s」：同一章，完全不同的打法與結局。" % BRANCH_NAMES[suggestion]
+		text += "\n下一局換「%s」試試：同一章，打法跟結局都不一樣。" % BRANCH_NAMES[suggestion]
 	elif completed_count() == 3:
-		text += "\n三種解法都完成了。挑戰把每一條都打到 S。"
+		text += "\n三種解法都破了。手癢的話，把每一條都打到 S。"
 	return text
 
 func load_records() -> void:
@@ -86,3 +86,16 @@ func save_records() -> void:
 	for branch: String in best: config.set_value("best", branch, best[branch])
 	for branch: String in best_seconds: config.set_value("seconds", branch, best_seconds[branch])
 	config.save(path)
+
+func export_records() -> Dictionary:
+	return {"best": best.duplicate(), "seconds": best_seconds.duplicate()}
+
+## 換手機帶過來的評價：每種解法留比較好的那個。
+func merge_records(data: Variant) -> void:
+	if not data is Dictionary: return
+	for branch: String in BRANCHES:
+		var graded: Variant = data.get("best", {}).get(branch) if data.get("best") is Dictionary else null
+		if graded is String and graded in GRADE_ORDER and GRADE_ORDER.find(graded) > GRADE_ORDER.find(str(best.get(branch, ""))): best[branch] = graded
+		var seconds: Variant = data.get("seconds", {}).get(branch) if data.get("seconds") is Dictionary else null
+		if (seconds is float or seconds is int) and is_finite(float(seconds)) and float(seconds) > 0 and float(seconds) < float(best_seconds.get(branch, INF)): best_seconds[branch] = float(seconds)
+	if persist: save_records()

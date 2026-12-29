@@ -1,25 +1,19 @@
 class_name StoryIntro
 extends CanvasLayer
-## R1 cold open: four short chat-style cards that tell how A-Yuan lost his
-## savings to the fictional "恆曜投資教育" group, then hand him to Mei.
+## 阿遠手機裡跟「客服」的對話：在車店看手機的時候打開，從最後一則訊息找到側門。
 ## Tap, click, Space, Enter or E advances; "跳過" ends at once.
 
 signal finished(skipped: bool)
 const Art = preload("res://scripts/ui/art_theme.gd")
 
 const CARDS := [
-	{"kicker": "三個月前｜台中七期，外送等單中", "lines": [
-		["恆曜投資教育｜助教", "至遠哥，本週學員平均獲利 12%，名額只剩最後三位！", "them"],
-		["阿遠", "我只是想把機車貸款早點還完……", "me"]]},
-	{"kicker": "上週｜申請出金", "lines": [
-		["恆曜投資教育｜客服", "受款帳戶是恆曜公司專戶。先補繳四萬八千元「解凍保證金」，才能出金。", "them"],
-		["阿遠", "我已經把存款全部轉進去了。", "me"],
+	{"kicker": "上週｜最後一則訊息", "lines": [
+		["恆曜投資教育｜客服", "哥放心，受款帳戶是恆曜公司專戶。先補繳四萬八千元「解凍保證金」，才能出金喔。", "them"],
+		["阿遠", "三十八萬都匯了。你說的公司專戶，怎麼是個人的名字？", "me"],
 		["系統", "您已被移出群組。", "system"]]},
-	{"kicker": "今天｜存款歸零", "lines": [
-		["", "三十八萬。十年外送攢下的錢，一夜之間沒了。", "narration"],
-		["", "群組消失，客服變成空號。只剩一個地址：七期，一面玻璃帷幕後面。", "narration"]]},
-	{"kicker": "美晴車店", "lines": [
-		["美晴", "把客服訊息留下來。先來車店，我陪你比對收據上的戶名。", "them"],
+	{"kicker": "美晴車店｜接待站的地址還在", "lines": [
+		["美晴", "這張照片我認得。招牌後面有道維修門，送貨的都走那邊。", "them"],
+		["美晴", "扳手在架上。先敲兩下舊輪胎，手別握那麼死。", "them"],
 		["", "現實中遇到投資詐騙，請撥 165 反詐騙專線。本作人物、公司皆為虛構。", "notice"]]},
 ]
 
@@ -75,6 +69,7 @@ func _ready() -> void:
 	_portrait_frame = Control.new()
 	_portrait_frame.name = "WaistPortraitCrop"
 	_portrait_frame.clip_contents = true
+	_portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE # 平板和直向時人像佔掉半個畫面，點在人身上也要翻頁。
 	column.add_child(_portrait_frame)
 	_portrait.custom_minimum_size.y = 0
 	_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -197,8 +192,8 @@ func advance() -> void:
 		finish(false)
 		return
 	var card: Dictionary = CARDS[index]
-	_portrait.texture = Art.texture("meiqing-portrait" if index == 3 else "ayuan-portrait")
-	_kicker.text = "今天｜車店門口" if index == 3 else str(card["kicker"])
+	_portrait.texture = Art.texture("meiqing-portrait" if index == CARDS.size() - 1 else "ayuan-portrait")
+	_kicker.text = str(card["kicker"])
 	for child: Node in _bubbles.get_children():
 		_bubbles.remove_child(child)
 		child.queue_free()
@@ -209,11 +204,11 @@ func advance() -> void:
 		_bubbles.add_child(bubble)
 		var tween := bubble.create_tween()
 		tween.tween_interval(delay)
-		tween.tween_property(bubble, "modulate:a", 1.0, 0.28)
-		delay += 0.35
+		tween.tween_property(bubble, "modulate:a", 1.0, 0.18)
+		delay += 0.18
 	for i: int in _dots.get_child_count():
 		(_dots.get_child(i) as ColorRect).color = ACCENT if i <= index else Color(1, 1, 1, 0.2)
-	_hint.text = "保存訊息，開始行動" if index == CARDS.size() - 1 else "點一下繼續"
+	_hint.text = "把手機收好" if index == CARDS.size() - 1 else "點一下繼續"
 	_fit()
 
 func finish(skipped: bool) -> void:
@@ -223,6 +218,8 @@ func finish(skipped: bool) -> void:
 	queue_free()
 
 func _on_gui_input(event: InputEvent) -> void:
+	# 手機上點一下會先後送來「手指」和「模擬滑鼠」兩個事件，只認一個，才不會一次跳兩張。
+	if event is InputEventScreenTouch and Input.emulate_mouse_from_touch: return
 	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed):
 		advance()
 		get_viewport().set_input_as_handled()

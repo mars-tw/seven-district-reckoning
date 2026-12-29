@@ -31,13 +31,14 @@ func _button(value: String, callback: Callable, parent: Node = null) -> Button:
 func show_jobs(selected: String = "story", selected_page: int = 0) -> void:
 	category = selected
 	page = maxi(0,selected_page)
-	hud._open("life","台灣街區生活","生活金 %d｜人物故事、外送美食、便利商店採買與店到店取件" % life.cash)
+	hud._open("life","街坊的事","人物故事、外送美食、便利商店採買與店到店取件")
 	var tabs := HFlowContainer.new()
 	hud._modal_box.add_child(tabs)
 	for key: String in ["story","food","convenience","parcel","culture"]:
 		var names: Dictionary = {"story":"人物故事","food":"外送美食","convenience":"便利商店","parcel":"取貨送貨","culture":"生活相簿"}
-		var tab: Button = _button(str(names[key])+ (" ✓" if category==key else ""),func() -> void: show_jobs(key),tabs)
+		var tab: Button = _button(str(names[key]),func() -> void: show_jobs(key),tabs)
 		tab.custom_minimum_size.x = 130 if profile_name=="phone" else 145
+		if category==key: preload("res://scripts/ui/art_theme.gd").skin_button(tab,true)
 	var content: VBoxContainer = hud._modal_box
 	var side: VBoxContainer = hud._modal_box
 	if profile_name=="tablet" and hud.get_viewport().get_visible_rect().size.x>=740:
@@ -77,7 +78,7 @@ func show_jobs(selected: String = "story", selected_page: int = 0) -> void:
 			for id: String in row.get("mission_ids",[]):
 				var task: Dictionary = life.tasks[id]
 				var done: bool = life.records.has(id)
-				var title: String = str(task["title"])+(" ✓" if done else "（先完成前章與信任條件）" if not life.is_unlocked(id) else "")
+				var title: String = str(task["title"])+("（做完了）" if done else "（先完成前章與信任條件）" if not life.is_unlocked(id) else "")
 				var button: Button = _button(title,func() -> void: _call("start",[id]),content)
 				button.disabled = done or not life.is_unlocked(id)
 		_navigation(content)
@@ -90,7 +91,7 @@ func show_jobs(selected: String = "story", selected_page: int = 0) -> void:
 			_button(str(row["title"]),func() -> void: _call("start",[str(row["id"])]),content)
 			_label(str(task.get("dialogue","")),14,Color("acbfc6"),content)
 		_navigation(content)
-	if category=="parcel": _label("店到店流程參考蝦皮取件與寄件服務；工作單、四碼和包裹都是遊戲資料。",13,Color("acbfc6"))
+	if category=="parcel": _label("工作單、四碼和包裹都是遊戲資料，跟真實的取貨服務沒有關係。",13,Color("acbfc6"))
 	if not str(life.last_notice).is_empty(): _label(str(life.last_notice),14,Color("f0c368"))
 	_button("收起生活手機",func() -> void: _call("resume"))
 	hud._focus_first_button()
@@ -151,10 +152,10 @@ func show_station(id: String) -> void:
 		_label(life.get_active_title()+"\n"+life.get_active_text(),17,Color("84c7b3"))
 		var action: String = str(step.get("action",""))
 		if action=="verify_code":
-			_label("遊戲工作單上的四碼："+str(step.get("code","")),16)
+			_label("工作單上的四碼："+str(step.get("code","")),16)
 			var entry := LineEdit.new()
 			entry.name = "FictionalPickupCode"
-			entry.placeholder_text = "輸入這張遊戲工作單的四碼"
+			entry.placeholder_text = "輸入工作單上的四碼"
 			entry.max_length = 4
 			entry.custom_minimum_size.y = 50
 			hud._modal_box.add_child(entry)
