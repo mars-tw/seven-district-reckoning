@@ -34,7 +34,8 @@ def verify_android(apk, aab, config, sdk, jdk, bundletool):
     apk_argument = apk.relative_to(ROOT) if apk.is_relative_to(ROOT) else apk
     aab_argument = aab.relative_to(ROOT) if aab.is_relative_to(ROOT) else aab
     badging = run([binary, "dump", "badging", apk_argument])
-    identity = "package: name='%s' versionCode='1' versionName='1.0.0'" % config["appId"]
+    identity = "package: name='%s' versionCode='%s' versionName='%s'" % (
+        config["appId"], config["nativeBuild"], config["nativeVersion"])
     if identity not in badging or "targetSdkVersion:'36'" not in badging or "application-debuggable" in badging:
         raise ValueError("APK identity/version/target/release mismatch")
     if "uses-permission: name='android.permission.INTERNET'" in badging:
@@ -42,7 +43,9 @@ def verify_android(apk, aab, config, sdk, jdk, bundletool):
     java = jdk / "bin" / ("java.exe" if os.name == "nt" else "java")
     xml = ET.fromstring(run([java, "-jar", bundletool, "dump", "manifest", "--bundle=" + str(aab_argument), "--module=base"]))
     ns = "{http://schemas.android.com/apk/res/android}"
-    if xml.get("package") != config["appId"] or xml.get(ns + "versionCode") != "1" or xml.get(ns + "versionName") != "1.0.0":
+    if (xml.get("package") != config["appId"] or
+            xml.get(ns + "versionCode") != str(config["nativeBuild"]) or
+            xml.get(ns + "versionName") != config["nativeVersion"]):
         raise ValueError("AAB identity/version mismatch")
     uses = xml.find("uses-sdk")
     if uses is None or uses.get(ns + "targetSdkVersion") != "36":
@@ -82,8 +85,9 @@ def main():
     if not project.is_relative_to(ROOT) or not output.is_relative_to(ROOT):
         raise ValueError("Native paths must remain in this repository")
     output.mkdir(parents=True, exist_ok=True)
-    report = {"appId": config["appId"], "nativeVersion": "1.0.0", "nativeBuild": 1,
-              "engineVersion": "4.7.2", "sourceVersion": config["sourceVersion"], "target": args.target,
+    report = {"appId": config["appId"], "nativeVersion": config["nativeVersion"],
+              "nativeBuild": config["nativeBuild"], "engineVersion": config["engineVersion"],
+              "sourceVersion": config["sourceVersion"], "target": args.target,
               "signed": False, "uploaded": False, "physicalDeviceTested": False,
               "sourceSha": run(["git", "rev-parse", "HEAD"]).strip(),
               "sourceWorkingTreeDirty": bool(run(["git", "status", "--porcelain"]).strip()), "status": "pending"}
@@ -143,15 +147,17 @@ def main():
                 if len(apps) != 1:
                     raise ValueError("Expected one unsigned iOS device application")
                 info = plistlib.loads((apps[0] / "Info.plist").read_bytes())
-                if (info.get("CFBundleIdentifier") != config["appId"] or info.get("CFBundleShortVersionString") != "1.0.0"
-                        or str(info.get("CFBundleVersion")) != "1" or info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]):
+                if (info.get("CFBundleIdentifier") != config["appId"] or
+                        info.get("CFBundleShortVersionString") != config["nativeVersion"] or
+                        str(info.get("CFBundleVersion")) != str(config["nativeBuild"]) or
+                        info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]):
                     raise ValueError("Archived iOS identity/version/platform mismatch")
                 report["status"] = "unsigned-ios-archive-created"
     except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as error:
         report.update(status="needs-tools-or-validation", error=str(error))
     (output / (args.target + "-verification.json")).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if report["status"] in ("toolchain-present-not-exported", "unsigned-android-verified", "unsigned-ios-archive-created") else 2
+    return 0 if report["status"] in ("toolchain-present-not-exported", "unsigned-android-verified", "ios-xcode-source-created-not-compiled", "unsigned-ios-archive-created") else 2
 
 
 if __name__ == "__main__":
