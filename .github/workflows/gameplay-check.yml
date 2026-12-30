@@ -7,8 +7,9 @@ permissions:
 
 jobs:
   touch:
-    runs-on: macos-15
-    timeout-minutes: 15
+    if: github.repository == 'mars-tw/seven-district-reckoning' && github.event.repository.private == false
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -159,3 +160,160 @@ jobs:
           if grep -q 'ERROR:' touch.log; then grep -A 2 'ERROR:' touch.log; exit 1; fi
           test "$status" -eq 0
           grep -Eq '^CASE_CHECKS=[1-9][0-9]* FAILURES=0$' touch.log
+      - name: Export the public game for an unsigned simulator build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          xcodebuild -version
+          home="$RUNNER_TEMP/case-check"
+          mkdir "$RUNNER_TEMP/tablet"
+          cd "$RUNNER_TEMP/tablet"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 2 -o templates.tpz \
+            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          echo 'f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz' | shasum -a 256 -c -
+          bin="$home/Godot.app/Contents/MacOS"
+          target="$bin/editor_data/export_templates/4.7.2.stable"
+          mkdir -p "$target"
+          touch "$bin/_sc_"
+          ln -s "$bin/editor_data" "$home/editor_data"
+          unzip -p templates.tpz templates/ios.zip > "$target/ios.zip"
+          rm templates.tpz
+          mkdir -p "$home/Library/Application Support/Godot/export_templates/4.7.2.stable"
+          ln "$target/ios.zip" "$home/Library/Application Support/Godot/export_templates/4.7.2.stable/ios.zip"
+          if ! HOME="$home" "$bin/Godot" --headless --audio-driver Dummy --path "$GITHUB_WORKSPACE/godot" \
+            --export-release 'iOS Xcode unsigned' "$PWD/SevenDistrict.ipa" > export.log 2>&1 ||
+            ! test -s SevenDistrict.pck || ! test -d SevenDistrict.xcodeproj; then
+            grep -Ei 'ERROR|failed|missing' export.log | tail -15
+            exit 1
+          fi
+          xcrun lipo SevenDistrict.xcframework/ios-arm64_x86_64-simulator/libgodot.a -verify_arch x86_64
+      - name: Add a disposable UI target to the exported simulator project
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tablet"
+          if ! ruby -e 'gem "xcodeproj", "1.27.0"; require "xcodeproj"' 2>/dev/null; then
+            gem install xcodeproj -v 1.27.0 --no-document --user-install
+          fi
+          cat > Landscape.swift <<'SWIFT'
+          import XCTest
+          import UIKit
+
+          final class Landscape: XCTestCase {
+              @MainActor func testLandscape() throws {
+                  continueAfterFailure = false
+                  let app = XCUIApplication()
+                  app.launchArguments = ["--audio-driver", "Dummy"]
+                  var previous: Data?
+                  defer { app.terminate() }
+                  for stage in ["cold", "relaunch"] {
+                      XCUIDevice.shared.orientation = .landscapeLeft
+                      app.launch()
+                      XCTAssertTrue(app.wait(for: .runningForeground, timeout: 90))
+                      XCUIDevice.shared.orientation = .landscapeLeft
+                      let window = app.windows.firstMatch
+                      XCTAssertTrue(window.waitForExistence(timeout: 60))
+                      sleep(stage == "cold" ? 30 : 12)
+                      XCTAssertEqual(app.state, .runningForeground)
+                      let frame = window.frame
+                      let shot = XCUIScreen.main.screenshot()
+                      let png = shot.pngRepresentation
+                      let different = previous != png
+                      previous = png
+                      let image = try XCTUnwrap(shot.image.cgImage)
+                      let w = image.width, h = image.height
+                      print("IPAD_VIEW stage=\(stage) landscape=\(XCUIDevice.shared.orientation.isLandscape) points=\(Int(frame.width))x\(Int(frame.height)) pixels=\(w)x\(h) distinct=\(different)")
+                      XCTAssertTrue(XCUIDevice.shared.orientation.isLandscape)
+                      XCTAssertEqual(frame.width, 1376, accuracy: 1)
+                      XCTAssertEqual(frame.height, 1032, accuracy: 1)
+                      XCTAssertEqual(w, 2752)
+                      XCTAssertEqual(h, 2064)
+                      XCTAssertTrue(different)
+                      let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                          bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+                      ctx.translateBy(x: 0, y: CGFloat(h))
+                      ctx.scaleBy(x: 1, y: -1)
+                      ctx.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h)))
+                      let p = try XCTUnwrap(ctx.data).assumingMemoryBound(to: UInt8.self)
+                      var x0 = w, x1 = -1, y0 = h, y1 = -1, lit = 0
+                      var tones = Set<UInt8>()
+                      for y in 0..<h {
+                          for x in 0..<w {
+                              let i = 4 * (w * y + x)
+                              if p[i] > 3 || p[i+1] > 3 || p[i+2] > 3 {
+                                  lit += 1
+                                  x0 = min(x0, x)
+                                  x1 = max(x1, x)
+                                  y0 = min(y0, y)
+                                  y1 = max(y1, y)
+                                  if i % 64 == 0 { tones.insert(p[i+1]) }
+                              }
+                          }
+                      }
+                      let left = x0, right = w - 1 - x1, top = y0, bottom = h - 1 - y1
+                      print("IPAD_EDGES stage=\(stage) left=\(left) right=\(right) top=\(top) bottom=\(bottom) lit=\(lit) tones=\(tones.count)")
+                      XCTAssertGreaterThan(lit, w * h / 4)
+                      XCTAssertGreaterThan(tones.count, 24)
+                      XCTAssertLessThan(max(left, right) * 20, w)
+                      XCTAssertLessThan(max(top, bottom) * 20, h)
+                      app.terminate()
+                      XCTAssertTrue(app.wait(for: .notRunning, timeout: 30))
+                  }
+                  print("IPAD_LANDSCAPE_OK captures=2")
+              }
+          }
+          SWIFT
+          ruby <<'RUBY'
+          gem 'xcodeproj', '1.27.0'
+          require 'xcodeproj'
+          project = Xcodeproj::Project.open('SevenDistrict.xcodeproj')
+          app = project.targets.find { |t| t.product_type == 'com.apple.product-type.application' }
+          ui = project.new_target(:ui_test_bundle, 'PadCheck', :ios, '16.0')
+          ui.add_dependency(app)
+          ui.add_file_references([project.main_group.new_file('Landscape.swift')])
+          ui.build_configurations.each do |c|
+            c.build_settings.merge!('GENERATE_INFOPLIST_FILE'=>'YES', 'PRODUCT_BUNDLE_IDENTIFIER'=>'org.example.PadCheck',
+              'TARGETED_DEVICE_FAMILY'=>'1,2', 'TEST_TARGET_NAME'=>app.name, 'SWIFT_VERSION'=>'5.0')
+          end
+          attrs = project.root_object.attributes['TargetAttributes'] ||= {}
+          attrs[ui.uuid] = {'TestTargetID'=>app.uuid}
+          project.save
+          scheme = Xcodeproj::XCScheme.new
+          scheme.add_build_target(app)
+          scheme.add_build_target(ui, false)
+          scheme.set_launch_target(app)
+          scheme.add_test_target(ui)
+          scheme.save_as(project.path, 'PadCheck', true)
+          RUBY
+      - name: Measure iPad landscape edges on first launch and reopen
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tablet"
+          xcrun simctl list --json > inventory.json
+          python3 <<'PY'
+          import json, pathlib
+          data = json.loads(pathlib.Path('inventory.json').read_text())
+          runtime = max((r for r in data['runtimes'] if r.get('isAvailable') and
+                         '.SimRuntime.iOS-26-' in r['identifier']), key=lambda r:tuple(map(int,r['version'].split('.'))))
+          device = next(d for d in data['devicetypes'] if d['name'].startswith('iPad Pro 13-inch (M4)'))
+          pathlib.Path('model').write_text(device['identifier'])
+          pathlib.Path('runtime').write_text(runtime['identifier'])
+          print('IPAD_MODEL',device['name'],'iOS',runtime['version'])
+          PY
+          device="$(xcrun simctl create "Landscape-$GITHUB_RUN_ID" "$(cat model)" "$(cat runtime)")"
+          [[ "$device" =~ ^[a-fA-F0-9-]{36}$ ]]
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
+          xcrun simctl bootstatus "$device" -b > boot.log
+          set +e
+          xcodebuild -project SevenDistrict.xcodeproj -scheme PadCheck -sdk iphonesimulator \
+            -configuration Release -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$PWD/derived" \
+            -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
+            CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 EXCLUDED_ARCHS=arm64 test > check.log 2>&1
+          code=$?
+          set -e
+          grep -E 'IPAD_|Test Case |error:|Testing failed|Failed to |[Tt]est.*failed|TEST (SUCCEEDED|FAILED)' check.log | tail -30 | cut -c1-380 || true
+          test "$code" = 0
+          grep -q 'IPAD_LANDSCAPE_OK captures=2' check.log
