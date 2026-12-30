@@ -1,0 +1,152 @@
+name: Gameplay check
+on:
+  push:
+    branches: [qa/gameplay-20261230]
+permissions:
+  contents: read
+
+jobs:
+  touch:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Godot 4.7.2 and import the game
+        shell: bash
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/case-check"
+          mkdir -p "$home"
+          cd "$home"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 2 -o editor.zip \
+            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_macos.universal.zip
+          echo 'c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e  editor.zip' | shasum -a 256 -c -
+          ditto -x -k editor.zip .
+          export HOME="$home"
+          ./Godot.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path "$GITHUB_WORKSPACE/godot" --import > import.log 2>&1
+          if grep -E 'SCRIPT ERROR:|ERROR:' import.log; then exit 1; fi
+      - name: Check conversation, receipt controls, tablet layout and retry wording
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/case-check"
+          cd "$HOME"
+          cat > touch.gd <<'GDSCRIPT'
+          extends SceneTree
+
+          var errors := 0
+          var assertions := 0
+
+          func _initialize():
+              if DisplayServer.get_name() != "headless" or (not OS.get_user_data_dir().contains("case-check") and OS.get_environment("GITHUB_ACTIONS") != "true"):
+                  quit(2)
+                  return
+              call_deferred("play")
+
+          func expect(ok: bool, message: String):
+              assertions += 1
+              if not ok:
+                  errors += 1
+                  push_error(message)
+
+          func settle(frames: int):
+              for i in frames:
+                  await process_frame
+
+          func tap(button: Button):
+              var pos := button.get_global_rect().get_center()
+              for down in [true, false]:
+                  var e := InputEventScreenTouch.new()
+                  e.index = 2
+                  e.position = pos
+                  e.pressed = down
+                  Input.parse_input_event(e)
+                  Input.flush_buffered_events()
+                  await settle(3)
+
+          func play():
+              root.content_scale_size = Vector2i(844, 390)
+              root.size = root.content_scale_size
+              var locale = root.get_node("GameLanguage")
+              locale.preference = "zh_TW"
+              locale.apply()
+              var game = load("res://scenes/main.tscn").instantiate()
+              root.add_child(game)
+              var deadline := Time.get_ticks_msec() + 90000
+              while not game.expansion_complete:
+                  if Time.get_ticks_msec() >= deadline:
+                      push_error("Game did not finish loading")
+                      quit(3)
+                      return
+                  await process_frame
+              game.device_profiles.set_profile("phone", false)
+              game.touch_controls.set_enabled(true)
+              game._start_story()
+              await settle(15)
+              for i in 4:
+                  await physics_frame
+              var hud = game.hud
+              expect(hud._prompt_panel.is_visible_in_tree(), "Missing conversation prompt")
+              expect(hud._prompt_label.text.contains("交談"), "Missing interaction name")
+              var balance = game.purse.balance()
+              for key in game.touch_controls._action_buttons:
+                  if game.touch_controls._action_buttons[key] == "interact" and key.is_visible_in_tree():
+                      await tap(key)
+                      break
+              await physics_frame
+              await settle(6)
+              expect(game.fraud_case.stage == 2 and hud.get_menu_mode() == "case", "Touch did not open case")
+              if errors == 0:
+                  hud.fraud_panel.choose_claim(0)
+                  hud.fraud_panel.choose_proof(0)
+                  hud.fraud_panel.choose_reason(0)
+                  for dims in [Vector2i(568, 320), Vector2i(1024, 768)]:
+                      root.content_scale_size = dims
+                      root.size = dims
+                      var tablet: bool = dims.y > 600
+                      game.device_profiles.set_profile("tablet" if tablet else "phone", false)
+                      hud.show_fraud_case()
+                      await settle(6)
+                      var action = hud._return_footer.get_node_or_null("NextEvidence")
+                      expect(hud.fraud_panel.tablet == tablet, "Incorrect receipt layout")
+                      expect(hud._modal_scroll.scroll_vertical == 0, "Dossier must open at the top")
+                      expect(action != null and action.is_visible_in_tree(), "Missing case exit")
+                      if not action:
+                          break
+                      var rect: Rect2 = action.get_global_rect()
+                      expect(root.get_visible_rect().encloses(rect) and rect.size.y >= 48, "Clipped case exit")
+                      print("CASE_VIEW ", dims, " exit ", rect)
+                      await tap(action)
+                      expect(not paused and game.fraud_case.stage == 4, "Receipt lost or exit blocked")
+                      expect(game.purse.balance() == balance, "Returning changed the balance")
+              game.queue_free()
+              paused = false
+              await settle(6)
+              var route = load("res://scripts/missions/mission_manager.gd").new()
+              root.add_child(route)
+              route.start_campaign()
+              route.mission_index = 4
+              expect(route._choose_branch("rescue", "start"), "Failed to choose route")
+              var picked: String = route.notice
+              route.current_objective = 2
+              expect(not route._choose_branch("evidence", "late"), "Route changed mid-segment")
+              for code in ["zh_TW", "en", "ja", "ko", "zh_CN"]:
+                  locale.preference = code
+                  locale.apply()
+                  var retry: String = locale.tr("這一段重來")
+                  expect(locale.tr(picked).contains(retry) and locale.tr(route.notice).contains(retry), "Retry label: " + code)
+              route.restart_current()
+              expect(route.mission_index == 4 and route.current_objective == 0 and route.branch == "", "Incorrect checkpoint")
+              route.queue_free()
+              await process_frame
+              print("CASE_CHECKS=", assertions, " FAILURES=", errors)
+              quit(1 if errors else 0)
+          GDSCRIPT
+          status=0
+          ./Godot.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path "$GITHUB_WORKSPACE/godot" --script "$HOME/touch.gd" > touch.log 2>&1 || status=$?
+          grep -E '^CASE_|ERROR:' touch.log || true
+          test "$status" -eq 0
+          grep -Eq '^CASE_CHECKS=[1-9][0-9]* FAILURES=0$' touch.log
+          if grep -q 'ERROR:' touch.log; then exit 1; fi

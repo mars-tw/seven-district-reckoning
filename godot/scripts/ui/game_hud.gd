@@ -1325,6 +1325,11 @@ func _show_menu_note(message: String) -> void:
 
 
 func _focus_first_button() -> void:
+	if _mode == "case":
+		var next: Button = _return_footer.get_node_or_null("NextEvidence")
+		if next and next.is_visible_in_tree():
+			next.grab_focus()
+			return
 	for child: Node in _modal_box.get_children():
 		# 看廣告一定要玩家自己選，不預先停在那顆按鈕上。
 		if child is Button and child.name != &"SupplyAd":

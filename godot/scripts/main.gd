@@ -649,7 +649,7 @@ func _process(delta: float) -> void:
 			if not road_note.is_empty():
 				street_cue = true
 				prompt = road_note
-		elif not player.mounted_vehicle and nearest and nearest.get("event_name") == "street_hit":
+		elif not player.mounted_vehicle and nearest and (nearest.get("event_name") == "street_hit" or (active_target == "mei" and nearest == objects.get("mei"))):
 			street_cue = true
 	hud.update_status(float(health_value if health_value != null else 100), String(weapon_value if weapon_value != null else "none"), int(ceil(heat)), vehicle_caption, prompt, street_cue)
 	hud.update_survival(player.stamina,player.maximum_stamina,street_state.time_text(),touch_controls.enabled)

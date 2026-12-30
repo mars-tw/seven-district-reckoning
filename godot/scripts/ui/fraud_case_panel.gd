@@ -45,7 +45,7 @@ func photos() -> void:
 		photo.expand_icon = true
 		photo.add_theme_constant_override("icon_max_width",56)
 		photo.add_theme_font_size_override("font_size",13 if compact else 16)
-		photo.custom_minimum_size.y = 44 if compact else 76
+		photo.custom_minimum_size.y = 48 if compact else 76
 		Art.skin_button(photo)
 		photo.tooltip_text = "點擊放大核對證物"
 
@@ -57,6 +57,11 @@ func setup(owner_hud: CanvasLayer, data: RefCounted) -> void:
 ## 案卷和暫停共用同一個視窗。離開時把桌面、封皮和「已選說詞」條件一起收掉。
 func _sync_desk() -> void:
 	var active: bool = hud.get_menu_mode() == "case"
+	# 固定列跨頁共用。重開案卷或切頁時，先收掉上一頁的帶路鍵。
+	var previous: Button = hud._return_footer.get_node_or_null("NextEvidence")
+	if previous:
+		hud._return_footer.remove_child(previous)
+		previous.queue_free()
 	if active and not is_instance_valid(_desk):
 		_desk = Desk.lay_out(hud._dim)
 		_cover = Desk.bind_sheet(hud._modal_panel)
@@ -107,7 +112,7 @@ func button(text: String, action: Callable) -> Button:
 		b.custom_minimum_size.y = 60
 		b.add_theme_font_size_override("font_size",20)
 	if compact:
-		b.custom_minimum_size.y = 64 if _choice_row else 44
+		b.custom_minimum_size.y = 64 if _choice_row else 48
 		b.add_theme_font_size_override("font_size",14)
 	b.add_theme_color_override("font_color",INK)
 	b.add_theme_color_override("font_hover_color",INK)
@@ -149,7 +154,7 @@ func proof_list() -> void:
 		action.autowrap_mode = TextServer.AUTOWRAP_OFF
 		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		action.size_flags_horizontal = Control.SIZE_SHRINK_END
-		action.custom_minimum_size = Vector2(48,44)
+		action.custom_minimum_size = Vector2(48,48)
 		Art.skin_button(action)
 		for state: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 			action.add_theme_color_override(state,Color.TRANSPARENT)
@@ -166,7 +171,7 @@ func show_page() -> void:
 	hud._open("case","","")
 	var screen: Vector2 = hud.get_viewport().get_visible_rect().size
 	compact = screen.y < 500 or screen.x < 360
-	tablet = hud.device_profile == "tablet" and screen.x >= 700 and screen.y >= 900
+	tablet = hud.device_profile == "tablet" and screen.x >= 700 and screen.y >= 600
 	_choice_row = null
 	var resume: Button = hud._return_footer.get_child(1)
 	resume.disabled = false
@@ -263,6 +268,8 @@ func show_page() -> void:
 			var fresh:bool=hud._manager and not hud._manager.chapter_complete and hud._manager.mission_index==0 and hud._manager.get_target_key()=="phone"
 			var next := button("帶我找桌上的手機" if fresh else "回到街區",func() -> void: hud.case_continue_requested.emit())
 			next.name="NextEvidence"
+			# 直向長文與矮螢幕都不必先捲到收據底部才能返回。
+			next.reparent(hud._return_footer,false)
 			# Preserve the established action while rendering it as secondary in
 			# every state, including keyboard focus after a completed case.
 			for state: String in ["normal","hover","pressed","focus"]:

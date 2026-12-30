@@ -210,11 +210,11 @@ func _choose_branch(choice: String, event_key: String) -> bool:
 	# Once actions begin, restart the checkpoint to choose another route consistently.
 	if current_objective != 0:
 		if current_objective != 1 or not _progress.get(get_current_objective().get("key", ""), []).is_empty():
-			notice = "這個解法已經開始了。想換的話，到暫停選單重試目前任務。"
+			notice = "已經開始行動。想換路線，請在暫停選單點「這一段重來」。"
 			updated.emit()
 			return false
 	if choice == "evidence" and (_destroyed_records.has("record_1") or _destroyed_records.has("record_2")):
-		notice = "紀錄毀了。選破壞或救援還是能完成任務，重試就能恢復紀錄。"
+		notice = "紀錄毀了。可改選破壞或救援。要恢復紀錄，請在暫停選單點「這一段重來」。"
 		updated.emit()
 		return false
 	if branch == choice:
@@ -223,7 +223,7 @@ func _choose_branch(choice: String, event_key: String) -> bool:
 	_progress["choose_branch"] = [choice]
 	_accepted_events[event_key] = true
 	current_objective = 1
-	notice = "選了%s。開始行動後想換，就重試這個任務。" % get_current_mission()["branches"][choice]["title"]
+	notice = "選了%s。行動後要換路線，請按暫停，再點「這一段重來」。" % get_current_mission()["branches"][choice]["title"]
 	updated.emit()
 	return true
 
