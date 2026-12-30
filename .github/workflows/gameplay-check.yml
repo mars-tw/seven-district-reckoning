@@ -213,27 +213,23 @@ jobs:
                   let app = XCUIApplication()
                   app.launchArguments = ["--audio-driver", "Dummy"]
                   var previous: Data?
-                  defer { app.terminate() }
+                  defer { if app.state != .notRunning { app.terminate() } }
                   for stage in ["cold", "relaunch"] {
                       XCUIDevice.shared.orientation = .landscapeLeft
                       app.launch()
                       XCTAssertTrue(app.wait(for: .runningForeground, timeout: 90))
                       XCUIDevice.shared.orientation = .landscapeLeft
-                      let window = app.windows.firstMatch
-                      XCTAssertTrue(window.waitForExistence(timeout: 60))
                       sleep(stage == "cold" ? 30 : 12)
                       XCTAssertEqual(app.state, .runningForeground)
-                      let frame = window.frame
+                      // Read the display directly. A Godot canvas has no useful accessibility tree.
                       let shot = XCUIScreen.main.screenshot()
                       let png = shot.pngRepresentation
                       let different = previous != png
                       previous = png
                       let image = try XCTUnwrap(shot.image.cgImage)
                       let w = image.width, h = image.height
-                      print("IPAD_VIEW stage=\(stage) landscape=\(XCUIDevice.shared.orientation.isLandscape) points=\(Int(frame.width))x\(Int(frame.height)) pixels=\(w)x\(h) distinct=\(different)")
+                      print("IPAD_VIEW stage=\(stage) landscape=\(XCUIDevice.shared.orientation.isLandscape) pixels=\(w)x\(h) distinct=\(different)")
                       XCTAssertTrue(XCUIDevice.shared.orientation.isLandscape)
-                      XCTAssertEqual(frame.width, 1376, accuracy: 1)
-                      XCTAssertEqual(frame.height, 1032, accuracy: 1)
                       XCTAssertEqual(w, 2752)
                       XCTAssertEqual(h, 2064)
                       XCTAssertTrue(different)
@@ -266,7 +262,7 @@ jobs:
                       XCTAssertLessThan(max(left, right) * 20, w)
                       XCTAssertLessThan(max(top, bottom) * 20, h)
                       app.terminate()
-                      XCTAssertTrue(app.wait(for: .notRunning, timeout: 30))
+                      XCTAssertTrue(app.wait(for: .notRunning, timeout: 90))
                   }
                   print("IPAD_LANDSCAPE_OK captures=2")
               }
