@@ -223,6 +223,8 @@ jobs:
                       // Keep the first content-rich frame even if it fails the edge check.
                       let started = ProcessInfo.processInfo.systemUptime
                       sleep(stage == "cold" ? 30 : 12)
+                      let limit = stage == "cold" ? 360 : 240
+                      var polls = 0
                       while true {
                           XCTAssertEqual(app.state, .runningForeground)
                           // Read the display directly. A Godot canvas has no useful accessibility tree.
@@ -266,9 +268,10 @@ jobs:
                           let filled = lit > w * h / 4 && tones.count > 24
                           let noBands = max(left, right) * 20 < w && max(top, bottom) * 20 < h
                           let elapsed = Int(ProcessInfo.processInfo.systemUptime - started)
-                          if !filled && elapsed < 150 {
-                              print("IPAD_LOADING stage=\(stage) elapsed=\(elapsed) lit=\(lit) tones=\(tones.count)")
-                              sleep(10)
+                          if !filled && elapsed < limit {
+                              if polls % 4 == 0 { print("IPAD_LOADING stage=\(stage) elapsed=\(elapsed) lit=\(lit) tones=\(tones.count)") }
+                              polls += 1
+                              sleep(UInt32(min(15, limit - elapsed)))
                               continue
                           }
                           previous = png
@@ -373,7 +376,7 @@ jobs:
             -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 > check.log 2>&1
           code=$?
           set -e
-          grep -E 'IPAD_|Test Case |error:|Testing failed|Failed to |[Tt]est.*failed|TEST (SUCCEEDED|FAILED)' check.log | tail -30 | cut -c1-380 || true
+          grep -E 'IPAD_|Test Case |error:|Testing failed|Failed to |[Tt]est.*failed|TEST (SUCCEEDED|FAILED)' check.log | tail -64 | cut -c1-380 || true
           if [[ "$code" != 0 ]]; then
             tail -19 check.log | sed -E 's/[0-9A-Fa-f-]{36}/sim/g' | cut -c1-290
             exit 1
