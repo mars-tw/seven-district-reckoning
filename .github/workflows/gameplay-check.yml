@@ -286,6 +286,15 @@ jobs:
           end
           attrs = project.root_object.attributes['TargetAttributes'] ||= {}
           attrs[ui.uuid] = {'TestTargetID'=>app.uuid}
+          # The export defaults to the phone architecture. Only this throwaway
+          # project is used to build and select an Intel simulator destination.
+          ([project] + project.targets).each do |target|
+            target.build_configurations.each do |c|
+              c.build_settings.delete('VALID_ARCHS')
+              c.build_settings.merge!('ARCHS'=>'$(ARCHS_STANDARD)', 'SUPPORTED_PLATFORMS'=>'iphonesimulator',
+                'DEVELOPMENT_TEAM'=>'', 'SDKROOT'=>'iphonesimulator')
+            end
+          end
           project.save
           scheme = Xcodeproj::XCScheme.new
           scheme.add_build_target(app)
@@ -294,7 +303,22 @@ jobs:
           scheme.add_test_target(ui)
           scheme.save_as(project.path, 'PadCheck', true)
           RUBY
-      - name: Measure iPad landscape edges on first launch and reopen
+      - name: Compile the unsigned public game and iPad UI test for Intel
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tablet"
+          if ! xcodebuild -project SevenDistrict.xcodeproj -scheme PadCheck -sdk iphonesimulator \
+            -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$PWD/derived" \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM='' ONLY_ACTIVE_ARCH=NO ARCHS=x86_64 EXCLUDED_ARCHS=arm64 \
+            build-for-testing > build.log 2>&1; then
+            grep -E 'error:|[Ff]ailed|[Uu]ndefined symbols|reason:' build.log | tail -20 | cut -c1-340 || true
+            exit 1
+          fi
+          plans=("$PWD"/derived/Build/Products/*.xctestrun)
+          test -s "${plans[0]}"
+          echo "IPAD_BUILD unsigned x86_64 test bundle ready"
+      - name: Boot an isolated 13-inch iPad
         shell: bash
         run: |
           set -euo pipefail
@@ -312,15 +336,28 @@ jobs:
           PY
           device="$(xcrun simctl create "Landscape-$GITHUB_RUN_ID" "$(cat model)" "$(cat runtime)")"
           [[ "$device" =~ ^[a-fA-F0-9-]{36}$ ]]
-          trap 'xcrun simctl shutdown "$device" || true' EXIT
+          trap 'xcrun simctl shutdown "$device" || true' ERR
           xcrun simctl bootstatus "$device" -b > boot.log
+          echo "$device" > owned-simulator
+          echo 'IPAD_BOOT ready'
+      - name: Measure iPad landscape edges on first launch and reopen
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tablet"
+          plans=("$PWD"/derived/Build/Products/*.xctestrun)
+          device="$(cat owned-simulator)"
+          [[ "$device" =~ ^[a-fA-F0-9-]{36}$ ]]
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
           set +e
-          xcodebuild -project SevenDistrict.xcodeproj -scheme PadCheck -sdk iphonesimulator \
-            -configuration Release -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$PWD/derived" \
-            -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM='' ARCHS=x86_64 EXCLUDED_ARCHS=arm64 test > check.log 2>&1
+          xcodebuild test-without-building -xctestrun "${plans[0]}" \
+            -destination "id=$device" -destination-timeout 180 \
+            -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 > check.log 2>&1
           code=$?
           set -e
           grep -E 'IPAD_|Test Case |error:|Testing failed|Failed to |[Tt]est.*failed|TEST (SUCCEEDED|FAILED)' check.log | tail -30 | cut -c1-380 || true
-          test "$code" = 0
+          if [[ "$code" != 0 ]]; then
+            tail -19 check.log | sed -E 's/[0-9A-Fa-f-]{36}/sim/g' | cut -c1-290
+            exit 1
+          fi
           grep -q 'IPAD_LANDSCAPE_OK captures=2' check.log
