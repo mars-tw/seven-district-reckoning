@@ -281,9 +281,11 @@ jobs:
           ui.add_dependency(app)
           ui.add_file_references([project.main_group.new_file('Landscape.swift')])
           ui.build_configurations.each do |c|
-            c.build_settings.merge!('GENERATE_INFOPLIST_FILE'=>'YES', 'PRODUCT_BUNDLE_IDENTIFIER'=>'org.example.PadCheck',
+            c.build_settings.merge!('PRODUCT_NAME'=>'PadCheck', 'PRODUCT_MODULE_NAME'=>'PadCheck',
+              'WRAPPER_EXTENSION'=>'xctest', 'GENERATE_INFOPLIST_FILE'=>'YES', 'PRODUCT_BUNDLE_IDENTIFIER'=>'org.example.PadCheck',
               'TARGETED_DEVICE_FAMILY'=>'1,2', 'TEST_TARGET_NAME'=>app.name, 'SWIFT_VERSION'=>'5.0')
           end
+          abort('Missing product') unless ui.build_configurations.all? { |c| c.build_settings['PRODUCT_NAME']=='PadCheck' }
           attrs = project.root_object.attributes['TargetAttributes'] ||= {}
           attrs[ui.uuid] = {'TestTargetID'=>app.uuid}
           # The export defaults to the phone architecture. Only this throwaway
@@ -312,7 +314,7 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$PWD/derived" \
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM='' ONLY_ACTIVE_ARCH=NO ARCHS=x86_64 EXCLUDED_ARCHS=arm64 \
             build-for-testing > build.log 2>&1; then
-            grep -E 'error:|[Ff]ailed|[Uu]ndefined symbols|reason:' build.log | tail -20 | cut -c1-340 || true
+            grep -E 'error:|[Ff]ailed|[Uu]ndefined symbols|reason:|^note:|^ +note:' build.log | tail -20 | cut -c1-340 || true
             exit 1
           fi
           plans=("$PWD"/derived/Build/Products/*.xctestrun)
