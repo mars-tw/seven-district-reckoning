@@ -121,9 +121,18 @@ jobs:
                       await tap(action)
                       expect(not paused and game.fraud_case.stage == 4, "Receipt lost or exit blocked")
                       expect(game.purse.balance() == balance, "Returning changed the balance")
+              # End the live interaction before disposing its highlighted meshes.
+              game.set_process(false)
+              game.set_physics_process(false)
+              game.objective_beacon.set_process(false)
+              game.objective_beacon.clear_target()
+              if game._near_glow != null:
+                  game._near_glow.clear()
+              await settle(3)
               game.queue_free()
               paused = false
-              await settle(6)
+              await settle(12)
+              expect(not is_instance_valid(game), "Game still loaded after exit")
               var route = load("res://scripts/missions/mission_manager.gd").new()
               root.add_child(route)
               route.start_campaign()
@@ -147,6 +156,6 @@ jobs:
           status=0
           ./Godot.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path "$GITHUB_WORKSPACE/godot" --script "$HOME/touch.gd" > touch.log 2>&1 || status=$?
           grep -E '^CASE_|ERROR:' touch.log || true
+          if grep -q 'ERROR:' touch.log; then grep -A 2 'ERROR:' touch.log; exit 1; fi
           test "$status" -eq 0
           grep -Eq '^CASE_CHECKS=[1-9][0-9]* FAILURES=0$' touch.log
-          if grep -q 'ERROR:' touch.log; then exit 1; fi
