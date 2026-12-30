@@ -213,6 +213,7 @@ jobs:
                   let app = XCUIApplication()
                   app.launchArguments = ["--audio-driver", "Dummy"]
                   var previous: Data?
+                  var fullFrames = 0
                   defer { if app.state != .notRunning { app.terminate() } }
                   for stage in ["cold", "relaunch"] {
                       XCUIDevice.shared.orientation = .landscapeLeft
@@ -230,9 +231,12 @@ jobs:
                       let w = image.width, h = image.height
                       print("IPAD_VIEW stage=\(stage) landscape=\(XCUIDevice.shared.orientation.isLandscape) pixels=\(w)x\(h) distinct=\(different)")
                       XCTAssertTrue(XCUIDevice.shared.orientation.isLandscape)
-                      XCTAssertEqual(w, 2752)
-                      XCTAssertEqual(h, 2064)
-                      XCTAssertTrue(different)
+                      // The raw backing store can stay in the panel's native order.
+                      // Test both pairs of opposite edges in that same storage order.
+                      let meta = shot.image
+                      print("IPAD_STORAGE stage=\(stage) orientation=\(meta.imageOrientation.rawValue) logical=\(Int(meta.size.width))x\(Int(meta.size.height)) scale=\(meta.scale)")
+                      XCTAssertEqual(max(w,h), 2752)
+                      XCTAssertEqual(min(w,h), 2064)
                       let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
                           bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
@@ -257,13 +261,14 @@ jobs:
                       }
                       let left = x0, right = w - 1 - x1, top = y0, bottom = h - 1 - y1
                       print("IPAD_EDGES stage=\(stage) left=\(left) right=\(right) top=\(top) bottom=\(bottom) lit=\(lit) tones=\(tones.count)")
-                      XCTAssertGreaterThan(lit, w * h / 4)
-                      XCTAssertGreaterThan(tones.count, 24)
-                      XCTAssertLessThan(max(left, right) * 20, w)
-                      XCTAssertLessThan(max(top, bottom) * 20, h)
+                      let filled = lit > w * h / 4 && tones.count > 24
+                      let noBands = max(left, right) * 20 < w && max(top, bottom) * 20 < h
+                      print("IPAD_RESULT stage=\(stage) content=\(filled) edgePass=\(noBands) distinct=\(different)")
+                      if filled && noBands && different { fullFrames += 1 }
                       app.terminate()
                       XCTAssertTrue(app.wait(for: .notRunning, timeout: 90))
                   }
+                  XCTAssertEqual(fullFrames, 2)
                   print("IPAD_LANDSCAPE_OK captures=2")
               }
           }
