@@ -181,10 +181,17 @@ jobs:
           rm templates.tpz
           mkdir -p "$home/Library/Application Support/Godot/export_templates/4.7.2.stable"
           ln "$target/ios.zip" "$home/Library/Application Support/Godot/export_templates/4.7.2.stable/ios.zip"
+          # Godot checks for a nonempty team even for project-only exports.
+          # Set a dummy value in this checkout only. Xcode signing stays off.
+          cfg="$GITHUB_WORKSPACE/godot/export_presets.cfg"
+          grep -qx 'application/export_project_only=true' "$cfg"
+          grep -qx 'application/app_store_team_id=""' "$cfg"
+          sed -i '' 's|^application/app_store_team_id=""$|application/app_store_team_id="SIMULATOR0"|' "$cfg"
+          trap 'git -C "$GITHUB_WORKSPACE" restore -- godot/export_presets.cfg' EXIT
           if ! HOME="$home" "$bin/Godot" --headless --audio-driver Dummy --path "$GITHUB_WORKSPACE/godot" \
             --export-release 'iOS Xcode unsigned' "$PWD/SevenDistrict.ipa" > export.log 2>&1 ||
             ! test -s SevenDistrict.pck || ! test -d SevenDistrict.xcodeproj; then
-            grep -Ei 'ERROR|failed|missing' export.log | tail -15
+            tail -24 export.log | cut -c1-240
             exit 1
           fi
           xcrun lipo SevenDistrict.xcframework/ios-arm64_x86_64-simulator/libgodot.a -verify_arch x86_64
@@ -311,7 +318,7 @@ jobs:
           xcodebuild -project SevenDistrict.xcodeproj -scheme PadCheck -sdk iphonesimulator \
             -configuration Release -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$PWD/derived" \
             -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-            CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 EXCLUDED_ARCHS=arm64 test > check.log 2>&1
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM='' ARCHS=x86_64 EXCLUDED_ARCHS=arm64 test > check.log 2>&1
           code=$?
           set -e
           grep -E 'IPAD_|Test Case |error:|Testing failed|Failed to |[Tt]est.*failed|TEST (SUCCEEDED|FAILED)' check.log | tail -30 | cut -c1-380 || true
